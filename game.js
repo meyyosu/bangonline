@@ -779,6 +779,14 @@ class Game {
   openingCardRestriction(p, name) {
     return this.goldOpeningRound() && (name !== 'Jail' || p.role !== 'Sheriff') ? OPENING_GOLD_RESTRICTIONS[name] : null;
   }
+
+  returnableJails(pi) {
+    const p = this.players[pi];
+    if (!p?.alive || this.winner || this.turn !== pi || this.pending || this.phase !== 'play' ||
+        this.stats[pi].ownTurns !== 1 || p.jailReturned || (!this.deck.length && this.discard.length <= 1)) return [];
+    return p.hand.filter((card) => card.name === 'Jail');
+  }
+
   beerHealing(p) { return this.ability(p) === 'Tequila Joe' ? 2 : 1; }
   beerHealingAllowed() { return this.living().length > 2; }
   equipmentActive(p) {
@@ -1659,7 +1667,15 @@ class Game {
     if (this.turn !== pi) fail('Chưa đến lượt của bạn.');
     if (this.phase !== 'play') fail('Không thể làm việc này lúc này.');
 
-    if (this.goldRush && a.type === 'buyGold') {
+    if (a.type === 'returnJail') {
+      const jail = this.returnableJails(pi).find((card) => card.id === a.cardId);
+      if (!jail) fail('Chỉ được đổi một lá Jail trên tay trong lượt đầu, khi còn bài để rút.');
+      this.give(p, 1);
+      const position = Math.floor(this.rng() * (this.deck.length + 1));
+      this.deck.splice(position, 0, this.takeFromHand(p, jail.id));
+      p.jailReturned = true;
+      this.addLog(`${p.name} trả Jail về chồng bài và rút 1 lá thay thế.`);
+    } else if (this.goldRush && a.type === 'buyGold') {
       this.buyGoldCard(pi, a);
     } else if (this.goldRush && a.type === 'buyPlayerGoldEquipment') {
       this.buyPlayerGoldEquipment(pi, a);
@@ -2600,6 +2616,7 @@ class Game {
       me: me >= 0 ? {
         index: me, hand: this.players[me].hand, range: this.range(this.players[me]), unlimitedBang: this.unlimitedBang(this.players[me]),
         handLimit: this.handLimit(this.players[me]),
+        returnableJailIds: this.returnableJails(me).map((card) => card.id),
         activeSkill: !this.winner && me === this.turn && !pend && this.phase === 'play' ? this.activeSkill(this.players[me]) : null,
         lemat: me === this.turn && this.hasLeMat(this.players[me]),
         ...(this.goldOpeningRound() ? { openingRestrictions: Object.fromEntries(Object.keys(OPENING_GOLD_RESTRICTIONS)
