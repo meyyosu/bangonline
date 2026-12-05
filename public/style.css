@@ -147,12 +147,54 @@ label { font-weight: 600; font-size: 14px; display: block; margin: 10px 0 4px; }
 /* Desktop: bàn viên thuốc nằm ngang — mình ở mép dưới (giữa, hoặc ghế phải khi mép dưới có 2); ghế đặt bằng capsuleSeat() (app.js).
    top/bottom của .felt = CAPSULE_EDGE (18.5%) để ghế mép dài ngồi đúng mép bàn. */
 .arena.capsule { aspect-ratio: auto; height: 570px; max-width: 1100px; margin: calc(var(--eqs) + 50px) auto 10px; }
+.with-gold-rush .arena.capsule { height: clamp(650px, 80dvh, 780px); max-width: 1240px; margin-bottom: calc(2 * var(--eqs)); }
 .arena.capsule .felt { inset: 18.5% 7%; border-radius: 999px;
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,220,160,.18), transparent 60%),
     repeating-linear-gradient(0deg, #6b4021 0 6px, #5e3819 6px 11px, #734623 11px 15px); }
 .arena.capsule .felt::after { inset: 22% 16%; border-radius: 999px; }
 .arena .piles { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; align-items: flex-end; }
+.gold-shop { padding: 5px 7px; border: 1px solid var(--gold); border-radius: 8px; background: #382317; color: var(--paper); }
+.gold-shop h3 { margin: 0 0 4px; text-align: center; font-size: 12px; color: var(--gold); }
+.gold-shop-row { display: flex; align-items: stretch; gap: 4px; }
+.gold-card, .gold-stock {
+  display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; width: 64px; min-height: 56px; padding: 3px; border-radius: 6px; font: 700 11px/1.1 system-ui;
+}
+.gold-card { position: relative; padding-top: calc(7px + 1.1em); border: 3px solid #9a5c32; color: var(--ink); background: #fff2d5; text-align: center; }
+.gold-card.black { border-color: #17130f; }
+.gold-card-price {
+  position: absolute; top: 1px; left: 50%; transform: translateX(-50%); display: grid; place-items: center;
+  width: 17px; height: 17px; border: 1px solid #9d682b; border-radius: 50%; background: #e4a94b; color: #362012;
+  font-size: 10px; font-variant-numeric: tabular-nums;
+}
+.gold-card-art {
+  display: inline-block; flex: none; width: 36px; aspect-ratio: 1; border-radius: 3px;
+  background: url('/cards/gold-rush-atlas.jpg') var(--art-x) var(--art-y) / 500% 300%;
+}
+img.gold-card-art { object-fit: cover; }
+.gold-prompt-title { display: flex; align-items: center; gap: 7px; }
+.gold-prompt-title .gold-card-art, .gold-equipment .gold-card-art { width: 22px; }
+.gold-card:enabled { cursor: pointer; outline: 1px solid var(--gold); }
+.gold-card:disabled { opacity: .72; }
+.gold-stock { width: 35px; border: 1px solid #966533; color: var(--gold); background: #57341d; }
+.gold-card:focus-visible { outline: 2px solid #ffe9a0; outline-offset: 1px; }
+.gold-bag {
+  position: relative; display: inline-grid; place-items: center; width: 17px; height: 16px;
+  margin-top: 4px; border-radius: 8px 8px 5px 5px; background: #e4a94b; color: #362012; font: 900 10px/1 system-ui;
+}
+.gold-bag::before { content: ''; position: absolute; width: 8px; height: 5px; top: -3px; border-radius: 2px; background: #e4a94b; }
+.gold-equipment {
+  position: absolute; z-index: 4; right: calc(100% - 2px); top: 34%;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px;
+  width: max-content; max-width: 78px; padding: 2px 4px; border: 1px solid #bc8744; border-radius: 6px;
+  background: #3d2819; color: #ffe5a0; text-align: center; font-size: 11px;
+}
+.gold-equipment-right { right: auto; left: calc(100% - 2px); }
+.gold-equipment-name { display: flex; flex-basis: 100%; align-items: center; justify-content: center; gap: 4px; font-size: 9px; line-height: 1; }
+button.gold-equipment-name { flex-wrap: wrap; width: 100%; padding: 2px; border: 1px solid #bc8744; border-radius: 4px; background: #4e3522; color: inherit; cursor: pointer; touch-action: manipulation; }
+button.gold-equipment-name:hover, button.gold-equipment-name:focus-visible { outline: 1px solid var(--gold); }
+#goldOption { width: 100%; margin-bottom: 6px; }
 .arena .card-back { width: 56px; height: 78px; font-size: 13px; box-shadow: 2px 2px 0 #5a1d15, 4px 4px 0 #3d130e, 0 8px 14px rgba(0,0,0,.4); }
 .arena .card.small { width: 56px; height: 78px; padding: 2px; }
 .arena .card.small .icon { font-size: 18px; }
@@ -168,6 +210,8 @@ label { font-weight: 600; font-size: 14px; display: block; margin: 10px 0 4px; }
 .transfer-card .card .icon { font-size: 18px; }
 .transfer-card .card .cname { font-size: 10px; }
 .transfer-card .card-back { display: grid; place-items: center; font-size: 13px; }
+.transfer-card .gold-card { width: 100%; height: 100%; min-height: 0; gap: 3px; font-size: 10px; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+.transfer-card .gold-card-art { width: 26px; }
 .played-card-flight { position: fixed; z-index: 1100; pointer-events: none; }
 .played-card-flight .card { width: 100%; height: 100%; margin: 0; transform: none; }
 .combat-fx { position: fixed; z-index: 1110; pointer-events: none; transform: translate(-50%, -50%); }
@@ -177,6 +221,25 @@ label { font-weight: 600; font-size: 14px; display: block; margin: 10px 0 4px; }
   /* Trim the white background without modifying the supplied PNG. */
   clip-path: polygon(85% 5.8%, 86.4% 5.9%, 87.2% 11%, 86.8% 17%, 84.8% 27%, 80% 40%,
     73% 52%, 64% 62%, 56% 70%, 49% 75.7%, 41% 69%, 18% 93.7%, 15.5% 94%, 12% 91.6%, 10% 88%, 10.8% 86%);
+}
+.combat-projectile[data-projectile="tomahawk"] {
+  /* Clip the reference image to its silhouette, including the feather and blade opening. */
+  clip-path: polygon(evenodd, 38.8% 8.5%, 40.4% 11.6%, 45.5% 12.8%, 47.8% 10.3%, 50% 10.3%,
+    53.9% 14%, 53.9% 16.4%, 48.9% 20.1%, 50.6% 23.1%, 50.6% 29.8%,
+    51.7% 29.8%, 52.8% 33.5%, 54.5% 34.1%, 53.9% 35.3%, 55.1% 35.3%,
+    56.2% 38.9%, 72.5% 64.5%, 77.5% 71.8%, 79.2% 71.2%, 79.2% 74.2%,
+    82% 76.1%, 81.5% 77.3%, 83.1% 77.3%, 82.6% 78.5%, 84.3% 79.1%,
+    86% 83.4%, 87.1% 82.8%, 87.1% 84.6%, 89.9% 87%, 89.9% 92.5%,
+    88.2% 94.3%, 83.1% 95.5%, 79.8% 87%, 76.4% 84%, 76.4% 81.5%,
+    74.7% 81.5%, 73.6% 77.3%, 71.9% 77.3%, 71.9% 74.8%, 62.4% 61.5%,
+    52.2% 43.8%, 49.4% 41.4%, 49.4% 39.6%, 47.8% 38.9%, 48.3% 37.7%,
+    45.5% 35.3%, 44.4% 31.6%, 43.3% 35.3%, 43.3% 30.4%, 39.9% 28.6%,
+    39.9% 27.4%, 33.7% 32.3%, 28.1% 42%, 26.4% 49.9%, 27% 61.5%,
+    17.4% 56.6%, 10.1% 47.5%, 6.7% 37.1%, 33.1% 21.3%, 34.8% 16.4%,
+    33.7% 13.4%, 38.8% 8.5%, 43.8% 35.9%, 46.6% 41.4%, 47.8% 51.7%,
+    46.1% 65.7%, 44.4% 68.8%, 42.7% 67.5%, 39.3% 59%, 39.3% 50.5%,
+    43.8% 35.9%, 38.8% 8.5%, 35.4% 23.1%, 30.3% 28.6%, 37.6% 25.6%,
+    37.1% 23.7%, 35.4% 23.1%);
 }
 .combat-impact {
   display: grid; place-items: center; width: clamp(48px, 12vw, 76px); aspect-ratio: 1;
@@ -277,7 +340,12 @@ select { width: 100%; padding: 9px 10px; border-radius: 8px; border: 2px solid #
 .chars.locked .ccard:not(.sel) { opacity: .35; filter: grayscale(.6); }
 .ccard .por { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; font-size: 46px; margin: 4px 0 8px;
   background: radial-gradient(circle at 35% 30%, #fff4d8, #d9b97f); border: 3px solid #2a160a; box-shadow: 0 0 0 3px var(--gold); }
+.ccard.gold-character .por { border-color: var(--gold); }
 .ccard .nm { font-family: 'Rye', serif; font-size: 18px; line-height: 1.1; }
+.ccard .character-expansion { font-size: .78em; white-space: nowrap; }
+.character-starting-gold { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%; margin: 5px auto 0;
+  padding: 2px 4px; border: 1px solid #c59b50; border-radius: 5px; background: #ffedc5; color: #5b3912; font: 700 10px/1.2 system-ui; text-align: left; }
+.character-starting-gold .gold-bag { flex: 0 0 12px; height: 11px; margin-top: 3px; font-size: 7px; }
 .ccard .chp { display: flex; gap: 2px; align-items: flex-end; margin: 8px 0; padding: 2px 8px; border-radius: 99px; background: #2a160a; }
 .ccard .chp .plus { color: var(--gold); font-size: 11px; font-weight: 700; margin-left: 4px; align-self: center; }
 .ccard .ab { font-size: 13px; line-height: 1.4; color: #3d2616; background: rgba(255,255,255,.55); border: 1px dashed #c9a46a; border-radius: 8px; padding: 6px 8px; flex: 1; display: flex; align-items: center; }
@@ -303,6 +371,7 @@ select { width: 100%; padding: 9px 10px; border-radius: 8px; border: 2px solid #
     column-gap: 12px; row-gap: 4px; padding: 10px 12px; text-align: left; align-items: center; }
   .choose .ccard .por { grid-area: por; width: 64px; height: 64px; margin: 0; font-size: 32px; }
   .choose .ccard .nm { grid-area: nm; font-size: 17px; align-self: end; }
+  .choose .character-starting-gold { margin-left: 0; }
   .choose .ccard .chp { grid-area: chp; margin: 0; justify-self: start; align-self: start; }
   .choose .ccard .ab { grid-area: ab; font-size: 12.5px; padding: 5px 8px; margin-top: 4px; }
 }
@@ -367,6 +436,10 @@ select { width: 100%; padding: 9px 10px; border-radius: 8px; border: 2px solid #
 .dist.in { background: var(--red); color: #fff; }
 
 /* Thanh máu bằng viên đạn */
+.player-health { display: flex; align-items: center; gap: 4px; }
+.wanted-marker { display: inline-flex; gap: 3px; align-items: center; padding: 1px 4px; border: 1px solid #c88b58; border-radius: 4px;
+  background: #63291d; color: #fff0ce; font-size: 9px; font-weight: 700; cursor: help; }
+.wanted-marker .gold-card-art { width: 12px; }
 .hpbar { display: flex; gap: 2px; align-items: flex-end; padding: 2px 7px; border-radius: 99px; background: rgba(20,10,4,.75); }
 .hpbar svg { display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
 .hpbar.dead { color: var(--paper); font-size: 11px; font-weight: 700; padding: 2px 8px; }
@@ -388,6 +461,10 @@ body.eq-sm { --eq: 34px; } body.eq-md { --eq: 44px; } body.eq-lg { --eq: 56px; }
 .eq-more:focus-visible { outline: 3px solid white; outline-offset: 2px; }
 .eqframe::after { content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%) rotate(45deg); width: 12px; height: 12px;
   background: #2a160a; border-right: 2px solid var(--gold); border-bottom: 2px solid var(--gold); }
+.gold-seat-bottom .eqframe { top: calc(100% + 10px); bottom: auto; }
+.gold-seat-bottom .eqframe::after { top: -8px; bottom: auto; transform: translateX(-50%) rotate(225deg); }
+.gold-seat-solo .eqframe { top: 50%; left: calc(100% + 6px); transform: translateY(-50%); }
+.gold-seat-solo .eqframe::after { top: 50%; left: -8px; transform: translateY(-50%) rotate(135deg); }
 .eqs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .eqt { position: relative; width: var(--eqs); height: var(--eqs); flex-shrink: 0; border-radius: 7px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: var(--card-blue-bg); border: 3px solid var(--card-blue); outline: 1px solid var(--card-blue-edge); outline-offset: -1px;
@@ -534,6 +611,9 @@ body.fan-on main { padding-bottom: 110px; } /* chừa chỗ cho phần lá nhô 
 /* ---------- modal & toast ---------- */
 .game-tooltip {
   position: fixed;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   z-index: 100;
   pointer-events: none;
   width: max-content;
@@ -552,9 +632,15 @@ body.fan-on main { padding-bottom: 110px; } /* chừa chỗ cho phần lá nhô 
   white-space: pre-line; /* "\n" trong mô tả = xuống dòng */
 }
 .game-tooltip strong { display: block; margin-bottom: 4px; color: var(--gold); }
-.game-tooltip[hidden], .game-tooltip strong[hidden] { display: none; }
+.game-tooltip-portrait { flex: 0 0 48px; height: 48px; }
+.game-tooltip[hidden], .game-tooltip strong[hidden], .game-tooltip-portrait[hidden] { display: none; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal .panel { max-width: 520px; width: 92%; }
+.gold-effect-dialog { width: min(420px, calc(100% - 28px)); max-height: calc(100dvh - 28px); margin: auto; overflow: auto; color: var(--ink); border: 2px solid var(--gold); }
+.gold-effect-dialog::backdrop { background: rgba(0,0,0,.6); }
+.gold-effect-options { display: grid; gap: 8px; margin: 12px 0; }
+.gold-effect-options button { text-align: left; }
+.gold-effect-dialog [data-gold-back] { margin-top: 10px; }
 .pause-dialog { max-width: 520px; width: calc(100% - 32px); max-height: calc(100vh - 32px); overflow-y: auto; margin: auto; color: var(--ink); border: 2px solid var(--gold); }
 .pause-dialog::backdrop { background: rgba(0,0,0,.65); }
 .pause-dialog [data-pause-clock] { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -567,6 +653,17 @@ body.fan-on main { padding-bottom: 110px; } /* chừa chỗ cho phần lá nhô 
 .rules ul { padding-left: 18px; margin: 6px 0; }
 
 /* Màn hình vừa: cột bài của mình xuống dưới bàn */
+@media (min-width: 1041px) {
+  .room:has(.with-gold-rush) { grid-template-columns: clamp(165px, 15vw, 255px) minmax(0, 1fr); }
+}
+@media (min-width: 901px) and (max-width: 1040px) {
+  .room:has(.with-gold-rush) { grid-template-columns: minmax(0, 1fr); }
+  .room:has(.with-gold-rush) > #mainArea { grid-column: 1; }
+  .room:has(.with-gold-rush) > .side { grid-row: 3; position: static; }
+}
+@media (min-width: 1251px) {
+  .board.playing.with-gold-rush { grid-template-columns: minmax(0, 1fr) clamp(180px, calc(100vw - 1070px), 330px); }
+}
 @media (max-width: 1250px) {
   .board.playing { grid-template-columns: 1fr; }
   .right-col { position: static; }
@@ -975,7 +1072,7 @@ body.match-result-open { overflow: hidden; }
 
 /* thu gọn: một dải nhỏ, dời lên mép trên mặt bàn để lộ chồng bài */
 .mass-pop.mini { --ty: -100%; top: calc(50% - 46px); max-width: min(420px, calc(100% - 16px)); padding: 5px 28px 5px 10px; gap: 6px; align-items: center; cursor: pointer; flex-wrap: wrap; justify-content: center; }
-.mass-pop.mini .mp-src .card, .mass-pop.mini .mp-slot, .mass-pop.mini .mp-arrow { display: none; }
+.mass-pop.mini .mp-src :is(.card, .gold-card), .mass-pop.mini .mp-slot, .mass-pop.mini .mp-arrow { display: none; }
 .mass-pop.mini .mp-src .who { max-width: 150px; }
 .mass-pop.mini .mp-targets { flex-wrap: wrap; justify-content: center; }
 .mass-pop.mini .mp-col { width: auto; }

@@ -21,9 +21,14 @@ function initTooltips() {
   tooltip.className = 'game-tooltip';
   tooltip.setAttribute('role', 'tooltip');
   tooltip.hidden = true;
+  const portrait = document.createElement('span');
+  portrait.className = 'game-tooltip-portrait';
+  portrait.hidden = true;
+  const content = document.createElement('div');
   const heading = document.createElement('strong');
   const description = document.createElement('div');
-  tooltip.append(heading, description);
+  content.append(heading, description);
+  tooltip.append(portrait, content);
   document.body.appendChild(tooltip);
 
   let active = null, pointer = null;
@@ -39,6 +44,9 @@ function initTooltips() {
       hide();
       active = source;
       source.setAttribute('aria-describedby', tooltip.id);
+      const character = source.dataset.tooltipCharacter;
+      portrait.innerHTML = character ? charPortrait(character) : '';
+      portrait.hidden = !character;
     }
     heading.textContent = source.dataset.tooltipTitle || '';
     heading.hidden = !heading.textContent;
@@ -318,6 +326,7 @@ function showLobby() {
           ${fasterBotsField()}
           <label ${tooltipAttrs('Dodge City', dodgeDescription)}><input type="checkbox" name="dodgeCity" aria-description="${esc(dodgeDescription)}" ${dodgeCount ? '' : 'disabled'}> Bản mở rộng: Dodge City</label>
           <label ${tooltipAttrs('Valley of Shadows', valleyDescription)}><input type="checkbox" name="valleyOfShadow" aria-description="${esc(valleyDescription)}" ${valleyCount ? '' : 'disabled'}> Bản mở rộng: Valley of Shadows</label>
+          <label ${tooltipAttrs('Gold Rush', `Thêm bộ riêng gồm ${META.goldRushCardCount || 0} lá, cửa hàng và nhân vật Gold Rush.`)}><input type="checkbox" name="goldRush" ${META.goldRushCardCount ? '' : 'disabled'}> Bản mở rộng: Gold Rush</label>
           <button class="btn" style="width:100%;margin-top:10px">🎲 Tạo phòng mới</button>
         </form>
         <h2 style="margin-top:22px">Vào bằng mã</h2>
@@ -335,7 +344,7 @@ function showLobby() {
   $('#createForm').onsubmit = run(async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const r = await api('/api/rooms', { name: f.get('name'), password: f.get('password'), turnSeconds: Number(f.get('turnSeconds')), characterChoices: Number(f.get('characterChoices')), characterSeconds: Number(f.get('characterSeconds')), dodgeCity: f.has('dodgeCity'), valleyOfShadow: f.has('valleyOfShadow'), fasterBots: f.has('fasterBots') });
+    const r = await api('/api/rooms', { name: f.get('name'), password: f.get('password'), turnSeconds: Number(f.get('turnSeconds')), characterChoices: Number(f.get('characterChoices')), characterSeconds: Number(f.get('characterSeconds')), dodgeCity: f.has('dodgeCity'), valleyOfShadow: f.has('valleyOfShadow'), goldRush: f.has('goldRush'), fasterBots: f.has('fasterBots') });
     enterRoom(r.code);
   });
   $('#joinForm').onsubmit = run(async (e) => {
@@ -353,7 +362,7 @@ function showLobby() {
     list.innerHTML = d.rooms.map((r) => `
       <div class="room-item">
         <div>
-          <div><b>${esc(r.name)}</b> <span class="code">${r.code}</span> ${r.hasPassword ? '🔒' : ''} ${r.dodgeCity ? '· Dodge City' : ''} ${r.valleyOfShadow ? '· Valley of Shadows' : ''} ${r.fasterBots ? '· Faster Bots' : ''}</div>
+          <div><b>${esc(r.name)}</b> <span class="code">${r.code}</span> ${r.hasPassword ? '🔒' : ''} ${r.dodgeCity ? '· Dodge City' : ''} ${r.valleyOfShadow ? '· Valley of Shadows' : ''} ${r.goldRush ? '· Gold Rush' : ''} ${r.fasterBots ? '· Faster Bots' : ''}</div>
           <div class="muted">Chủ phòng: ${esc(r.host)} · ${r.players.length}/${r.max} người chơi · ${(r.spectators || []).length} khán giả · ${r.turnSeconds ? r.turnSeconds + ' giây/lượt' : 'Không giới hạn giờ'}</div>
         </div>
         <div class="row">
@@ -435,7 +444,7 @@ function enterRoom(code) {
     ui.serverOffset = ROOM.serverNow - Date.now();
     renderRoom(previousLiveGame);
     showPlayedCards(ROOM.game, previousGame, handOrigins);
-    showCardTransfers(ROOM.game, previousGame, drawOrigins, transferOrigins);
+    showCardTransfers(ROOM.game, previousLiveGame, drawOrigins, transferOrigins);
   };
   stream.onerror = () => {
     receivedSnapshot = false;
@@ -562,8 +571,9 @@ function renderWaiting() {
         <h3>Cài đặt phòng</h3>
         ${r.dodgeCity ? '<p>Bản mở rộng: Dodge City</p>' : ''}
         ${r.valleyOfShadow ? '<p>Bản mở rộng: Valley of Shadows</p>' : ''}
+        ${r.goldRush ? '<p>Bản mở rộng: Gold Rush</p>' : ''}
         <p>${r.hasPassword ? '🔒 Có mật khẩu' : '🔓 Không có mật khẩu'} · ${r.turnSeconds ? r.turnSeconds + ' giây/lượt' : 'Không giới hạn thời gian'}</p>
-        <p>Chọn 1 trong ${r.characterChoices} nhân vật · ${r.characterSeconds ? r.characterSeconds + ' giây/người để chọn' : 'Không giới hạn giờ chọn nhân vật'}</p>
+        <p>Chọn 1 trong ${r.goldRush ? Math.max(2, r.characterChoices) : r.characterChoices} nhân vật · ${r.characterSeconds ? r.characterSeconds + ' giây/người để chọn' : 'Không giới hạn giờ chọn nhân vật'}</p>
         ${!isHost && r.fasterBots ? '<p>Faster Bots</p>' : ''}
         ${isHost ? `<form id="settingsForm">
           <label for="roomPassword">Mật khẩu mới (để trống để giữ nguyên)</label>
@@ -696,12 +706,12 @@ const cardArtSrc = (name) => `/cards/${name.toLowerCase().replace(/[^a-z0-9]+/g,
 function cardIconHTML(c, info) {
   return CARD_ART.has(c.name) ? `<div class="icon art"><img src="${cardArtSrc(c.name)}" alt="" draggable="false"></div>` : `<div class="icon">${info.icon}</div>`;
 }
-function cardHTML(c, cls = '', pressed = null) {
+function cardHTML(c, cls = '', pressed = null, restriction) {
   const info = cardInfo(c);
   const name = cardDisplayName(c);
   const red = c.suit === 'H' || c.suit === 'D';
   const choice = pressed === null ? '' : `role="button" tabindex="0" aria-pressed="${pressed}"`;
-  return `<div class="card ${info.type} ${cls}" data-card="${c.id}" ${tooltipAttrs(name, info.desc)} ${choice}>
+  return `<div class="card ${info.type} ${cls}" data-card="${c.id}" ${tooltipAttrs(name, restriction ? `${info.desc}\n${restriction}` : info.desc)} ${choice}>
     <div class="corner ${red ? 'red' : ''}">${c.rank}${SUIT[c.suit]}</div>
     ${cardIconHTML(c, info)}<div class="cname">${esc(name)}</div>
     ${info.range ? `<div class="range">tầm ${info.range}</div>` : ''}</div>`;
@@ -814,13 +824,21 @@ const AVATAR_CROPS = {
   'lemonade-jim': [221, 324, 50, 63, 74],
   'mick-defender': [214, 319, 60, 63, 91],
   'tuco-franziskaner': [209, 317, 44, 61, 112],
+  'don-bell': [218, 330, 87, 71, 86],
+  'dutch-will': [222, 329, 65, 53, 63],
+  'jacky-murieta': [220, 328, 61, 62, 88],
+  'josh-mccloud': [221, 327, 72, 54, 64],
+  'madam-yto': [225, 334, 117, 54, 53],
+  'pretty-luzena': [230, 336, 66, 54, 60],
+  'raddie-snake': [233, 334, 68, 76, 94],
+  'simeon-picos': [223, 338, 114, 84, 58],
 };
 // Tooltip nhân vật: số máu + kỹ năng; nhân vật của Sheriff (vai trò công khai) ghi thêm +1.
-const charTipAttrs = (name) => {
+const charTipAttrs = (name, sheriff = ROOM?.game?.players?.some((p) => p.char === name && p.role === 'Sheriff')) => {
   const ch = META.chars?.[name];
   if (!ch) return '';
-  const sheriff = ROOM?.game?.players?.some((p) => p.char === name && p.role === 'Sheriff');
-  return tooltipAttrs(name, `❤ ${ch.hp + (sheriff ? 1 : 0)} máu${sheriff ? ' (+1 vì là Sheriff)' : ''}\n${ch.desc}`);
+  const attrs = tooltipAttrs(name, `❤ ${ch.hp + (sheriff ? 1 : 0)} máu${sheriff ? ' (+1 vì là Sheriff)' : ''}\n${ch.desc}`);
+  return ch.goldRush ? `${attrs} data-tooltip-character="${esc(name)}"` : attrs;
 };
 let charNameRe = null;
 // Một dòng Diễn biến: tên nhân vật thành chữ gạch chân chấm, rê chuột xem tooltip.
@@ -999,7 +1017,8 @@ function fanLayout() {
 }
 window.addEventListener('resize', fanLayout);
 // Bàn đổi bán kính ghế khi qua mốc màn hình hẹp
-window.matchMedia('(max-width: 900px)').addEventListener('change', () => { if (ROOM?.game && $('#mainArea')) renderGame(); });
+const NARROW_TABLE_MQ = window.matchMedia('(max-width: 900px)');
+NARROW_TABLE_MQ.addEventListener('change', () => { if (ROOM?.game && $('#mainArea')) renderGame(); });
 // Bấm ra ngoài hoặc nhấn Esc thì đóng bảng cài đặt
 function closeSettingsMenu() {
   const pop = $('#settingsPop');
@@ -1081,13 +1100,24 @@ function renderCharacterSelection() {
   if (ui.chooseFor !== choiceKey) { ui.chooseFor = choiceKey; ui.choosePick = null; }
   if (!options.includes(ui.choosePick)) ui.choosePick = null;
   const selected = meP.char || ui.choosePick;
+  const goldCharacters = g.pending.goldCharacters || [];
+  const rerollable = g.pending.rerollable || [];
+  const rerollButton = (gold, label) => {
+    const available = rerollable.filter((name) => goldCharacters.includes(name) === gold);
+    const replace = available.includes(selected) ? selected : available[0];
+    return `<button type="button" class="btn secondary small" data-reroll="${esc(replace || '')}" ${replace ? '' : 'disabled'}>${label}</button>`;
+  };
   const done = g.players.filter((p) => p.char).length;
   const role = META.roles[meP.role];
   const cards = options.map((name) => {
     const ch = META.chars[name];
-    const max = ch.hp + (meP.role === 'Sheriff' ? 1 : 0);
-    return `<div class="ccard ${selected === name ? 'sel' : ''}" ${mine ? `data-character="${esc(name)}" role="button" tabindex="0" aria-pressed="${selected === name}"` : ''}>
-      <div class="por">${charPortrait(name) || '🤠'}</div><div class="nm">${esc(name)}</div>
+    const sheriff = meP.role === 'Sheriff';
+    const max = ch.hp + (sheriff ? 1 : 0);
+    const goldBonus = g.pending.goldBonuses?.[name];
+    return `<div class="ccard ${selected === name ? 'sel' : ''}${ch.goldRush ? ' gold-character' : ''}" ${mine ? `data-character="${esc(name)}" role="button" tabindex="0" aria-pressed="${selected === name}"` : ''} ${ch.goldRush ? charTipAttrs(name, sheriff) : ''}>
+      <div class="por">${charPortrait(name) || '🤠'}</div>
+      <div class="nm">${esc(name)}${ch.goldRush ? ' <span class="character-expansion">(Gold Rush)</span>' : ''}
+        ${goldBonus ? `<span class="character-starting-gold"><span class="gold-bag" aria-hidden="true">G</span><span>+${goldBonus} vàng khởi đầu</span></span>` : ''}</div>
       <div class="chp" title="${max} máu">${Array.from({ length: max }, () => bulletSVG(true, 22)).join('')}${meP.role === 'Sheriff' ? '<span class="plus">+1 Sheriff</span>' : ''}</div>
       <div class="ab">${esc(ch.desc)}</div></div>`;
   }).join('');
@@ -1121,6 +1151,7 @@ function renderCharacterSelection() {
     <div class="arena choose-table${capsule ? ' capsule' : ''}"><div class="felt"></div>${center}${seats}</div>
     ${options.length ? `<div class="chars ${selected ? 'has-sel' : ''} ${mine ? '' : 'locked'}">${cards}</div>` : ''}
     <div class="actions" style="justify-content:center">${mine ? `<button class="btn" id="confirmCharacter" ${selected ? '' : 'disabled'}>✔ Chọn ${esc(selected || 'nhân vật')}</button>` : meP.char ? `<span class="muted">✔ Bạn chơi <b>${esc(meP.char)}</b>. Đang chờ những người khác…</span>` : `<span class="muted">${g.me ? 'Chờ tới lượt của bạn.' : 'Đang chờ người chơi chọn nhân vật.'}</span>`}
+      ${mine && g.goldRush ? rerollButton(false, 'Đổi nhân vật cơ bản') + rerollButton(true, 'Đổi nhân vật Gold Rush') : ''}
       ${mine && ROOM.characterSeconds ? '<span class="muted">Hết giờ sẽ tự chọn ngẫu nhiên.</span>' : ''}</div>
     <p class="muted" style="text-align:center">Ván đấu và timer lượt bắt đầu khi mọi người đã chọn xong.</p>
   </div>`;
@@ -1135,9 +1166,98 @@ function renderCharacterSelection() {
     try { await sendAction({ type: 'chooseCharacter', character: ui.choosePick }); }
     finally { if (confirm.isConnected) confirm.disabled = false; }
   });
+  document.querySelectorAll('[data-reroll]:not([disabled])').forEach((button) => {
+    button.onclick = run(async () => {
+      button.disabled = true;
+      try { await sendAction({ type: 'rerollCharacter', character: button.dataset.reroll }); }
+      finally { if (button.isConnected) button.disabled = false; }
+    });
+  });
   $('#logBox').innerHTML = g.log.map((l) => `<div>${logLineHTML(l)}</div>`).join('');
   renderTurnRing();
   updateClock();
+}
+
+const GOLD_ART_ORDER = [
+  'Shot', 'Bottle', 'Pardner', 'Gold Rush', 'Rhum',
+  'Union Pacific', 'Calumet', 'Gun Belt', 'Horseshoe', 'Pickaxe',
+  'Wanted', 'Gold Pan', 'Boots', 'Lucky Charm', 'Rucksack',
+];
+
+function goldCardArtHTML(card) {
+  if (card.name === 'Lucky Charm') return `<img class="gold-card-art" src="${cardArtSrc(card.name)}" alt="" draggable="false">`;
+  const index = GOLD_ART_ORDER.indexOf(card.name);
+  if (index < 0) return '';
+  return `<span class="gold-card-art" aria-hidden="true" style="--art-x:${index % 5 * 25}%;--art-y:${Math.floor(index / 5) * 50}%"></span>`;
+}
+
+function goldCardBodyHTML(card) {
+  return `<span class="gold-card-price" aria-hidden="true">${card.price}</span>${goldCardArtHTML(card)}<b>${esc(card.name)}</b>`;
+}
+
+function goldShopHTML(g) {
+  if (!g.goldRush) return '';
+  const offers = g.me?.goldBuys || [];
+  const gold = g.players[g.me?.index]?.gold ?? 0;
+  return `<section class="gold-shop" aria-label="Gold Rush Shop">
+    <h3>Gold Rush Shop</h3>
+    <div class="gold-shop-row">
+      <div class="gold-stock" aria-label="${g.goldRush.deckCount} lá úp" ${tooltipAttrs('Số lá còn lại', `${g.goldRush.deckCount} lá trong bộ Gold Rush.`)}><span class="gold-bag" aria-hidden="true">G</span>${g.goldRush.deckCount}</div>
+      ${g.goldRush.shop.map((card) => {
+        const offer = offers.find((option) => option.id === card.id);
+        const available = offer?.options.length && gold >= card.price - Number(offer.discount);
+        return `<button type="button" class="gold-card ${card.type}" data-act="goldBuyMode" data-card-id="${card.id}" aria-label="${esc(card.name)} · ${card.price} vàng" ${available ? '' : 'disabled'} ${tooltipAttrs(card.name, card.desc)}>
+          ${goldCardBodyHTML(card)}</button>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+function goldEquipmentHTML(p, onRight, offer) {
+  const equipment = p.goldEquipment;
+  const description = equipment ? `${equipment.desc} · ${p.gold} vàng${offer ? `\nMua lại với ${offer.price} vàng.` : ''}` : `${p.gold} vàng`;
+  const card = equipment ? `${goldCardArtHTML(equipment)}<span>${esc(equipment.name)}</span>` : '';
+  const label = offer ? `<button type="button" class="gold-equipment-name" data-act="goldEquipmentBuyMode" data-card-id="${offer.id}" data-owner="${esc(p.name)}" aria-label="Mua lại ${esc(equipment.name)} của ${esc(p.name)} với ${offer.price} vàng">${card}</button>`
+    : equipment ? `<span class="gold-equipment-name">${card}</span>` : '';
+  return `<div class="gold-equipment${onRight ? ' gold-equipment-right' : ''}" ${tooltipAttrs(equipment?.name || 'Vàng', description)}>
+    <span class="gold-bag" aria-hidden="true">G</span><strong aria-label="${p.gold} vàng">${p.gold}</strong>
+    ${label}</div>`;
+}
+
+const GOLD_CARD_EFFECTS = {
+  Bottle: { heal: 'Beer · Hồi 1 máu cho mình', steal: 'Panic · Lấy 1 lá ở khoảng cách 1', shoot: 'Bang · Bắn trong tầm súng' },
+  Pardner: { store: 'General Store · Mở quầy chia bài', discard: 'Cat Balou · Buộc bỏ 1 lá', duel: 'Duel · Đấu súng' },
+};
+
+function goldEffectChoice(g) {
+  if (ui.mode?.kind !== 'goldEffect') return null;
+  if (ui.mode.source === 'draw') {
+    const pend = g.pending;
+    return pend?.type === 'goldChoice' && pend.player === g.me?.index && pend.card.id === ui.mode.cardId ? pend : null;
+  }
+  const offer = g.me?.goldBuys?.find(({ id }) => id === ui.mode.cardId);
+  const card = offer && g.goldRush.shop.find(({ id }) => id === offer.id);
+  return card && offer.options.length ? { ...offer, card } : null;
+}
+
+const goldEffectTarget = (option, meIdx) => option.target ?? (option.effect === 'heal' ? meIdx : undefined);
+
+function goldEffectDialogHTML(g, choice) {
+  const mode = ui.mode;
+  if (mode.effect && mode.target === undefined) return '';
+  const { card, options, discount } = choice;
+  const player = g.players[mode.target];
+  const forcedDiscount = discount && g.players[g.me.index].gold < card.price;
+  const title = player ? `${card.name} · Chọn lá của ${player.name}` : `${card.name}${mode.source === 'shop' ? ` · ${card.price} vàng` : ''}`;
+  return `<dialog id="goldEffectDialog" class="panel gold-effect-dialog" aria-labelledby="goldEffectTitle">
+    <h3 id="goldEffectTitle" class="gold-prompt-title">${goldCardArtHTML(card)}${esc(title)}</h3>
+    ${player ? `<div class="row">${targetCardButtonsHTML(player)}</div><button type="button" class="btn secondary" data-gold-back>Quay lại</button>` : `
+      <div class="gold-effect-options">${Object.entries(GOLD_CARD_EFFECTS[card.name]).map(([effect, label]) =>
+        `<button type="button" class="btn" data-gold-effect="${effect}" ${options.some((option) => option.effect === effect) ? '' : 'disabled'}>${label}</button>`).join('')}</div>
+      ${discount ? `<label><input type="checkbox" id="goldEffectDiscount" ${mode.discount || forcedDiscount ? 'checked' : ''} ${forcedDiscount ? 'disabled' : ''}> Dùng giảm giá Pretty Luzena</label>` : ''}
+      ${!options.length ? '<button type="button" class="btn secondary" data-gold-discard>Bỏ lá</button>' : ''}
+      ${mode.source === 'shop' ? '<div class="row"><button type="button" class="btn secondary" data-gold-back>Hủy</button></div>' : ''}`}
+  </dialog>`;
 }
 
 function renderGame() {
@@ -1152,25 +1272,35 @@ function renderGame() {
   const canPlay = myTurn && !pend && g.phase === 'play' && meP.alive;
   const patDraw = myPrompt && pend.type === 'draw' && pend.options.includes('equipment');
   const evelynDraw = myPrompt && pend.type === 'draw' && pend.remaining !== undefined;
-  const cardChoice = myPrompt && ['kit', 'valleyDiscard'].includes(pend.type) ? pend.type : null;
+  const cardChoice = myPrompt && ['kit', 'valleyDiscard', 'goldExtraDiscard'].includes(pend.type) ? pend.type : null;
 
   if (!g.me) { ui.mode = null; ui.selected = []; }
   // validate mode
-  if (['target', 'cost', 'brawl', 'aim', 'asBang', 'fanning'].includes(ui.mode?.kind) && !canPlay) ui.mode = null;
+  if (['target', 'cost', 'brawl', 'aim', 'asBang', 'fanning', 'goldBuy', 'goldEquipmentBuy', 'goldSkill'].includes(ui.mode?.kind) && !canPlay) ui.mode = null;
+  if (ui.mode?.kind === 'goldBuy' && !g.me?.goldBuys?.some(({ id }) => id === ui.mode.cardId)) ui.mode = null;
+  if (ui.mode?.kind === 'goldEquipmentBuy' && !g.me.goldEquipmentOffers?.some(({ id, target }) =>
+    id === ui.mode.offer.id && target === ui.mode.offer.target)) ui.mode = null;
+  if (ui.mode?.kind === 'goldSkill' && !g.me?.goldSkills?.some(({ skill }) => skill === ui.mode.skill)) ui.mode = null;
   if (ui.mode?.costCardId && !g.me.hand.some((c) => c.id === ui.mode.costCardId)) ui.mode = null;
   if (['cost', 'brawl', 'aim', 'fanning'].includes(ui.mode?.kind) && !g.me.hand.some((c) => c.id === ui.mode.cardId)) ui.mode = null;
   if (ui.mode && ui.mode.kind !== 'target') {
     const hand = g.me.hand.map((c) => c.id);
     if (ui.mode.kind === 'discard' && (!canPlay || discardExcess(g, meP) <= 0)) ui.mode = null;
-    if (ui.mode?.kind === 'sid' && (!meP.alive || meP.ghost || meP.hp >= meP.maxHp || abilityOf(meP) !== 'Sid Ketchum')) ui.mode = null;
+    if (ui.mode?.kind === 'sid' && (!meP.alive || meP.ghost || meP.hp <= 0 || meP.hp >= meP.maxHp || abilityOf(meP) !== 'Sid Ketchum')) ui.mode = null;
     if (ui.mode?.kind === 'skill' && (!canPlay || g.me.activeSkill !== ui.mode.skill)) ui.mode = null;
     if (ui.mode && ui.mode.kind !== 'kit') ui.selected = ui.selected.filter((id) => hand.includes(id));
-    if (['kit', 'valleyDiscard'].includes(ui.mode?.kind) && ui.mode.kind !== cardChoice) ui.mode = null;
+    if (['kit', 'valleyDiscard', 'goldExtraDiscard'].includes(ui.mode?.kind) && ui.mode.kind !== cardChoice) ui.mode = null;
   }
   if (cardChoice && ui.mode?.kind !== cardChoice && ui.mode?.kind !== 'sid') {
     ui.mode = { kind: cardChoice };
     ui.selected = [];
   }
+  if (myPrompt && pend.type === 'goldChoice' && GOLD_CARD_EFFECTS[pend.card.name] &&
+      (ui.mode?.kind !== 'goldEffect' || ui.mode.source !== 'draw' || ui.mode.cardId !== pend.card.id)) {
+    ui.mode = { kind: 'goldEffect', source: 'draw', cardId: pend.card.id };
+  }
+  const goldEffect = goldEffectChoice(g);
+  if (ui.mode?.kind === 'goldEffect' && !goldEffect) ui.mode = null;
   if (!ui.mode) ui.selected = [];
 
   let tfilter = null;
@@ -1186,19 +1316,28 @@ function renderGame() {
   if (ui.mode?.kind === 'skill' && targetedSkill(ui.mode.skill) && ui.selected.length === skillCardCount(ui.mode.skill)) {
     tfilter = (p) => docTarget(p, g);
   }
+  if (goldEffect && ui.mode.effect) {
+    const targets = new Set(goldEffect.options.filter((option) => option.effect === ui.mode.effect)
+      .map((option) => g.players[goldEffectTarget(option, meIdx)]).filter(Boolean));
+    if (!targets.size) delete ui.mode.effect;
+    if (!targets.has(g.players[ui.mode.target])) delete ui.mode.target;
+    if (targets.size) tfilter = (p) => targets.has(p);
+  }
 
   // Desktop: bàn viên thuốc nằm ngang, mình ở mép dưới (capsuleSeat). Điện thoại dọc (mobile.css): vẫn bàn tròn,
   // mình ở đáy bàn, người sau mình ngồi bên trái, cứ thế theo chiều kim đồng hồ; ghế lùi vào để không tràn mép.
   const n = g.players.length;
   const start = Math.max(meIdx, 0);
   const capsule = !isPhone();
+  const compactGold = g.goldRush && NARROW_TABLE_MQ.matches;
   const rx = 37, ry = 43;
 
   const seatsHTML = Array.from({ length: n }, (_, k) => {
     const i = (start + k) % n;
     const p = g.players[i];
     const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
-    const [x, y] = capsule ? capsuleSeat(k, n) : [50 + rx * Math.cos(a), 50 + ry * Math.sin(a)];
+    const [x, y] = compactGold ? compactGoldSeat(k, n)
+      : capsule ? capsuleSeat(k, n) : [50 + rx * Math.cos(a), 50 + ry * Math.sin(a)];
     const isMe = i === meIdx;
     const cls = [
       isMe ? 'mine' : '',
@@ -1206,6 +1345,8 @@ function renderGame() {
       pend && pend.player === i ? 'acting' : '',
       !p.alive ? 'dead' : '',
       p.winner ? 'winner' : '',
+      g.goldRush && y > 50 ? 'gold-seat-bottom' : '',
+      g.goldRush && !compactGold && n <= 5 && y > 50 ? 'gold-seat-solo' : '',
       tfilter ? (tfilter(p) ? 'targetable' : 'notarget') : '',
       myPrompt && pend.type === 'draw' && pend.options.includes('player') && tfilter?.(p) ? 'draw-target' : '',
       p.jailed ? 'jailed' : '',
@@ -1218,28 +1359,33 @@ function renderGame() {
     const collapseEquipment = n === 8 && isMe && p.eq.length > 2;
     const equipmentKey = `${ROOM.code}:${p.name}`;
     const expanded = collapseEquipment && ui.equipmentExpanded === equipmentKey;
-    const equipmentClass = n <= 4 || (n === 5 && isMe) ? ' eq-unlimited' : '';
+    const equipmentClass = !g.goldRush && (n <= 4 || (n === 5 && isMe)) ? ' eq-unlimited' : '';
     const frame = p.eq.length ? `<div class="eqframe${equipmentClass}${collapseEquipment ? ' eq-collapsible' : ''}${expanded ? ' is-expanded' : ''}"${collapseEquipment ? ` data-equipment-key="${esc(equipmentKey)}"` : ''}>${p.eq.map((c, index) => eqTileHTML(c, [c.name === checking ? 'checking' : '', collapseEquipment && index < p.eq.length - 2 ? 'eq-older' : ''].filter(Boolean).join(' '), patDraw && p.alive ? p.name : null)).join('')}${collapseEquipment ? `<button type="button" class="eqt eq-more" aria-label="Xem tất cả ${p.eq.length} trang bị" aria-expanded="${expanded}">...</button>` : ''}</div>` : '';
-    const shootControl = evelynDraw && tfilter?.(p) ? ` role="button" tabindex="0" aria-label="Bắn ${esc(p.name)}"` : '';
-    return `<div class="player ${cls}" data-player="${esc(p.name)}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"${shootControl}>
+    const targetControl = (evelynDraw || goldEffect) && tfilter?.(p)
+      ? ` role="button" tabindex="0" aria-label="${goldEffect ? 'Chọn' : 'Bắn'} ${esc(p.name)}"` : '';
+    const equipmentOffer = canPlay && (!ui.mode || ui.mode.kind === 'goldEquipmentBuy')
+      ? g.me.goldEquipmentOffers?.find(({ target }) => target === p.name) : null;
+    const wanted = p.wanted ? `<span class="wanted-marker" ${tooltipAttrs(p.wanted.name, p.wanted.desc)}>${goldCardArtHTML(p.wanted)}Wanted</span>` : '';
+    return `<div class="player ${cls}" data-player="${esc(p.name)}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"${targetControl}>
       ${frame}${dist}
       <div class="av">${playerAvatarHTML(p)}${jailBarsHTML(p)}
-        ${handFanHTML(p.handCount)}${roleBadge(p)}</div>
+        ${handFanHTML(p.handCount)}${roleBadge(p)}${g.goldRush ? goldEquipmentHTML(p, x < (compactGold ? 75 : 25), equipmentOffer) : ''}</div>
       <div class="plate"><span class="dot ${ROOM.online.includes(p.name) ? 'on' : ''}"></span>${g.turn === i && !g.winner ? '⭐ ' : ''}${esc(p.name)}${isMe ? ' (bạn)' : ''}</div>
-      ${hpBarHTML(p)}
+      <div class="player-health">${hpBarHTML(p)}${wanted}</div>
       <span class="pchar" ${charTipAttrs(p.char)}>${esc(p.char)}${p.char === 'Vera Custer' && p.ability ? ` · ${esc(p.ability)}` : ''}</span>
     </div>`;
   }).join('');
 
-  const promptBoxHTML = `<div class="prompt ${myPrompt || (canPlay && !ui.mode) ? 'mine' : ''}" id="prompt">${!g.me ? '<h4>👁️ Bạn đang xem trận đấu</h4><p class="muted">Bạn chỉ xem thông tin công khai.</p>' : ''}${promptHTML(g, meIdx, meP)}</div>`;
+  const promptBoxHTML = `<div class="prompt ${myPrompt || (canPlay && !ui.mode) ? 'mine' : ''}" id="prompt">${!g.me ? '<h4>👁️ Bạn đang xem trận đấu</h4><p class="muted">Bạn chỉ xem thông tin công khai.</p>' : ''}${promptHTML(g, meIdx, meP, goldEffect)}</div>`;
   const tableHTML = `
     <div class="arena${capsule ? ' capsule' : ''}">
       <div class="felt"></div>
-      <div class="piles">
+      <div class="piles${g.goldRush ? ' has-gold-shop' : ''}">
         <div class="pile"><div class="deck ${['check', 'draw'].includes(pend?.type) ? (myPrompt ? 'ready' : 'waiting') : ''}" id="deck"${evelynDraw ? ' role="button" tabindex="0" aria-label="Rút 1 lá"' : ''}><div class="card-back">BANG!</div>
           ${['check', 'draw'].includes(pend?.type) && !myPrompt ? `<div class="tap other">⏳ ${esc(g.players[pend.player].name)} đang rút…</div>` : ''}</div>
           Chồng: ${g.deckCount}</div>
         <div class="pile ${myPrompt && pend?.type === 'draw' && pend.options.includes('discard') ? 'draw-source' : ''}" id="discardPile">${discardStackHTML(g)}<div>Bài bỏ</div></div>
+        ${goldShopHTML(g)}
       </div>
       ${seatsHTML}
       ${drawStageHTML(g)}
@@ -1264,23 +1410,25 @@ function renderGame() {
         </div>
         <div class="hand" id="hand">${groupSameCards(g.me.hand.filter((c) => !(pend?.type === 'blackJack' && pend.player === meIdx && pend.card.id === c.id))).map((c) => {
           const sel = ui.selected.includes(c.id) || ui.mode?.cardId === c.id || ui.mode?.costCardId === c.id;
-          const pressed = ui.mode?.kind === 'valleyDiscard' && pend.count > 0 ? sel : null;
-          return cardHTML(c, (sel ? 'selected ' : '') + (playableIds.has(c.id) ? 'playable' : (canPlay || myPrompt ? 'dim' : '')), pressed);
+          const pressed = ['valleyDiscard', 'goldExtraDiscard'].includes(ui.mode?.kind) && pend.count > 0 ? sel : null;
+          return cardHTML(c, (sel ? 'selected ' : '') + (playableIds.has(c.id) ? 'playable' : (canPlay || myPrompt ? 'dim' : '')),
+            pressed, g.me.openingRestrictions?.[c.name]);
         }).join('') || '<span class="muted">Không có bài trên tay.</span>'}</div>
         <div class="actions" id="actions">${actionsHTML(g, meP, canPlay)}</div>
       </div>`;
   }
 
   // Bàn ở giữa; ô thông báo + bài của mình ở cột bên phải
-  $('#mainArea').innerHTML = `<div class="board playing">${g.winner ? winnerHTML(g) : ''}
-    <div class="table-col">${tableHTML}</div><div class="right-col"><div class="room-clock" data-room-clock role="timer"></div>${promptBoxHTML}${meHTML}</div></div>`;
+  $('#mainArea').innerHTML = `<div class="board playing${g.goldRush ? ' with-gold-rush' : ''}">${g.winner ? winnerHTML(g) : ''}
+    <div class="table-col">${tableHTML}</div><div class="right-col"><div class="room-clock" data-room-clock role="timer"></div>${promptBoxHTML}${meHTML}</div></div>
+    ${goldEffect ? goldEffectDialogHTML(g, goldEffect) : ''}`;
 
   // log
   const lb = $('#logBox');
   lb.innerHTML = g.log.map((l) => `<div class="${l.startsWith('—') ? 'turnline' : ''}">${logLineHTML(l)}</div>`).join('');
   lb.scrollTop = lb.scrollHeight;
 
-  bindGame(g, meIdx, meP, canPlay, myPrompt);
+  bindGame(g, meIdx, meP, canPlay, myPrompt, goldEffect);
   applyHandViews();
   watchDock();
   renderAttackLine(g);
@@ -1346,6 +1494,18 @@ function capsuleSeat(k, n) {
   for (let j = bottom - 1; j >= 0; j--) ring.push([xAt(j, bottom), 100 - CAPSULE_EDGE]);
   const me = top + 2 + (bottom - 1 - Math.floor(bottom / 2)); // ghế mép dưới thứ floor(bottom/2) tính từ trái
   return ring[(me + k) % n];
+}
+
+// Hai hàng ghế, theo chiều kim đồng hồ, chừa trọn bề ngang cho Shop ở giữa màn hẹp.
+function compactGoldSeat(k, n) {
+  const top = Math.ceil(n / 2), bottom = n - top;
+  const seat = (top + bottom - 1 - Math.floor(bottom / 2) + k) % n;
+  const isTop = seat < top;
+  const count = isTop ? top : bottom;
+  const index = isTop ? seat : n - 1 - seat;
+  const x = count === 1 ? 50 : 12 + (76 * index) / (count - 1);
+  const edge = CAPSULE_EDGE - (count > 2 && index === count - 1 ? 8 : 0);
+  return [x, isTop ? edge : 100 - edge];
 }
 
 // ---------- điện thoại dọc ----------
@@ -1545,6 +1705,7 @@ function renderStorePopup(g) {
   const s = g.store, arena = $('.arena');
   if (!s || !arena || g.winner || centerPopupKind(g) !== 'store') return;
   const picking = g.pending?.type === 'store' ? g.pending.player : null;
+  const gold = s.card.type === 'brown' && s.card.price !== undefined;
   const myTurn = picking != null && picking === g.me?.index;
   let st = ui.store;
   if (st?.key !== `${s.seq}:${s.t0}`) {
@@ -1571,7 +1732,7 @@ function renderStorePopup(g) {
   el.setAttribute('role', 'status');
   el.title = myTurn ? 'Tới lượt bạn: bấm 1 lá trên quầy' : mini ? 'Bấm để mở rộng' : 'Bấm để thu gọn';
   el.innerHTML = `
-    <div class="mp-src"><div class="who"><span class="mini-ic">${cardInfo(s.card).icon} </span>${esc(g.players[s.by].name)}</div>${cardHTML(s.card)}</div>
+    <div class="mp-src"><div class="who"><span class="mini-ic">${gold ? 'G' : cardInfo(s.card).icon} </span>${esc(g.players[s.by].name)}</div>${gold ? `<div class="gold-card brown" ${tooltipAttrs(s.card.name, s.card.desc)}>${goldCardArtHTML(s.card)}${esc(s.card.name)}</div>` : cardHTML(s.card)}</div>
     <div class="mp-arrow">➜</div>
     <div class="sp-right">
       <div class="mp-targets">${s.order.map((i) => {
@@ -1648,9 +1809,14 @@ function animateDrawStage(g) {
   stage.querySelector('.stage-flip')?.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0deg)' }], { duration: 400, easing: 'ease-in-out' });
 }
 
-// Transfers come from the server so steals animate on every player's screen.
+// Capture card positions before the room snapshot replaces the DOM.
 function captureTransferOrigins(g) {
   const origins = {};
+  if (g?.goldRush) {
+    for (const card of document.querySelectorAll('.gold-shop [data-card-id]')) {
+      origins[`goldShop:${card.dataset.cardId}`] = card.getBoundingClientRect();
+    }
+  }
   for (const [index, player] of (g?.players || []).entries()) {
     const seat = [...document.querySelectorAll('.player[data-player]')].find((el) => el.dataset.player === player.name);
     const hand = index === g.me?.index ? shownHand() : seat?.querySelector('.hand-fan');
@@ -1671,20 +1837,25 @@ function captureTransferOrigins(g) {
 function showCardTransfers(g, previous, drawOrigins = [], transferOrigins = {}) {
   if (!g || !previous || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const lastSeq = previous.transfers?.at(-1)?.seq || 0;
+  const seatAt = (index) => [...document.querySelectorAll('.player[data-player]')].find((el) => el.dataset.player === g.players[index]?.name);
   const seatHand = (index) => {
-    const seat = [...document.querySelectorAll('.player[data-player]')].find((el) => el.dataset.player === g.players[index]?.name);
+    const seat = seatAt(index);
     return seat?.querySelector('.hand-fan') || seat;
   };
   let order = 0;
   for (const event of g.transfers || []) {
     if (event.seq <= lastSeq) continue;
-    const source = event.from === 'deck' ? $('#deck .card-back')
-      : event.from === 'discard' ? $('.arena .pile:last-child .discard-stack') || $('.arena .pile:last-child .card-back')
+    const goldPurchase = event.from === 'goldShop';
+    const source = goldPurchase ? $('.gold-shop .gold-stock')
+      : event.from === 'deck' ? $('#deck .card-back')
+      : event.from === 'discard' ? $('#discardPile .discard-stack') || $('#discardPile .card-back')
       : seatHand(event.from);
     for (const [index, card] of event.cards.entries()) {
-      const target = event.to === 'discard' ? $('#discardPile .ds-slot:last-child .card') || $('#discardPile')
+      const target = goldPurchase ? seatAt(event.to)?.querySelector('.av')
+        : event.to === 'discard' ? $('#discardPile .ds-slot:last-child .card') || $('#discardPile')
         : event.to === 'deck' ? $('#deck .card-back') : event.to === g.me?.index ? (card && shownHand()?.querySelector(`.card[data-card="${card.id}"]`)) || shownHand() : seatHand(event.to);
-      const origin = ['kit', 'reveal'].includes(event.from) ? drawOrigins[event.slots?.[index] ?? 0]
+      const origin = goldPurchase ? transferOrigins[`goldShop:${card?.id}`]
+        : ['kit', 'reveal'].includes(event.from) ? drawOrigins[event.slots?.[index] ?? 0]
         : event.sourceZone ? transferOrigins[`${event.from}:${event.sourceZone}:${card?.id}`] || transferOrigins[`${event.from}:hand`] : null;
       if ((!source && !origin) || !target) continue;
       const start = origin || source.getBoundingClientRect(), end = target.getBoundingClientRect();
@@ -1692,7 +1863,8 @@ function showCardTransfers(g, previous, drawOrigins = [], transferOrigins = {}) 
       flyer.className = 'transfer-card';
       flyer.setAttribute('aria-hidden', 'true');
       // Only the recipient sees a hidden card's face; public discard cards stay visible.
-      flyer.innerHTML = card ? cardHTML(card, 'small') : '<div class="card-back">BANG!</div>';
+      flyer.innerHTML = goldPurchase && card ? `<div class="gold-card ${card.type}">${goldCardBodyHTML(card)}</div>`
+        : card ? cardHTML(card, 'small') : '<div class="card-back">BANG!</div>';
       Object.assign(flyer.style, { left: `${start.left + start.width / 2 - 28}px`, top: `${start.top + start.height / 2 - 39}px` });
       document.body.appendChild(flyer);
       const dx = end.left + end.width / 2 - start.left - start.width / 2;
@@ -1710,6 +1882,7 @@ function showCardTransfers(g, previous, drawOrigins = [], transferOrigins = {}) 
 
 // ---------- rút kiểm tra: lá bay ra giữa bàn, lật mặt, báo thành công/thất bại ----------
 const CHECK_INFO = {
+  'Don Bell': { icon: 'G', need: 'Cần lá Cơ (♥) để chơi thêm một lượt', win: ['THÊM MỘT LƯỢT', 'Don Bell tiếp tục chơi'], lose: ['HẾT LƯỢT', 'Chuyển sang người kế tiếp'] },
   Barrel: { icon: '🛢️', need: 'Cần <b>♥ Cơ</b> để Barrel đỡ đạn', win: ['NÉ ĐƯỢC!', 'Barrel đỡ đạn'], lose: ['BARREL TRƯỢT', 'Vẫn có thể bỏ Missed!'] },
   Jail: { icon: '⛓️', need: 'Cần <b>♥ Cơ</b> để thoát tù', win: ['VƯỢT NGỤC!', 'Được chơi lượt này'], lose: ['Ở LẠI TÙ', 'Mất lượt'] },
   Dynamite: { icon: '🧨', need: 'Nổ nếu ra <b>♠ Bích từ 2 đến 9</b>', win: ['AN TOÀN', 'Dynamite chuyền sang người kế'], lose: ['BÙM! −3 MÁU', 'Dynamite phát nổ'] },
@@ -1760,7 +1933,7 @@ function showCheckReveal(g) {
   });
   T(3000, () => {
     v.classList.remove('show');
-    const disc = $('.discard-stack') || $('.arena .pile:last-child');
+    const disc = $('.discard-stack') || $('#discardPile');
     const r = (disc || deck).getBoundingClientRect();
     // toạ độ trang: đích (lá trên cùng của bài bỏ) trừ vị trí xuất phát của lá bay
     const dx = r.right + window.scrollX - dr.width - (dr.left + sx), dy = r.top + window.scrollY - (dr.top + sy);
@@ -1784,7 +1957,7 @@ function isClickable(c, g, meP) {
   }
   if (pend && pend.player === g.me.index) {
     const n = c.name;
-    if (pend.type === 'valleyDiscard') return pend.count > 0;
+    if (pend.type === 'valleyDiscard' || pend.type === 'goldExtraDiscard') return pend.count > 0;
     if (pend.type === 'bang') return pend.responseCardIds?.includes(c.id) ?? (n === 'Missed' || (n === 'Bang' && abilityOf(meP) === 'Calamity Janet'));
     if (pend.type === 'indians' || pend.type === 'duel') return pend.responseCardIds?.includes(c.id) ?? (effectiveName(c, meP) === 'Bang');
     return false;
@@ -1795,7 +1968,8 @@ function isClickable(c, g, meP) {
   if (ui.mode?.kind === 'cost') return c.id !== ui.mode.cardId;
   if (ui.mode?.kind === 'aim') return aimPayment(c, ui.mode.cardId, g, meP);
   if (ui.mode?.kind === 'asBang') return true;
-  if (['brawl', 'fanning'].includes(ui.mode?.kind)) return false;
+  if (['brawl', 'fanning', 'goldBuy', 'goldEquipmentBuy', 'goldSkill', 'goldEffect'].includes(ui.mode?.kind)) return false;
+  if (g.me.openingRestrictions?.[name]) return false;
   if (name === 'Missed') return false;
   if (['Saved!', 'Escape'].includes(name)) return false;
   if (info.type === 'brown' && info.defense) return false;
@@ -1803,17 +1977,57 @@ function isClickable(c, g, meP) {
   if (info.type === 'brown' && info.effect === 'heal' && (meP.ghost || meP.hp >= meP.maxHp)) return false;
   if (['Bang', 'Aim', 'Fanning'].includes(name) && !canFire(g)) return false;
   if (name === 'Aim' && !g.me.hand.some((t) => aimPayment(t, c.id, g, meP))) return false;
-  if (name === 'Beer' && (meP.ghost || meP.hp >= meP.maxHp || g.players.filter((p) => p.alive).length <= 2)) return false;
+  if (name === 'Beer' && (meP.ghost || meP.hp >= meP.maxHp || !beerHealingAllowed(g))) return false;
   if ((info.type === 'green' || (info.type === 'blue' && !['Jail', 'Bounty', 'Rattlesnake'].includes(name))) && meP.eq.some((e) => e.name === c.name)) return false;
   const tf = targetFilter(c, g, meP);
   if (tf && !g.players.some(tf)) return false;
   return true;
 }
 
-function promptHTML(g, meIdx, meP) {
+function beerHealingAllowed(g) {
+  return g.players.filter((p) => p.alive && !p.ghost).length > 2;
+}
+
+function goldOptionsHTML(options) {
+  if (!options.length) return '';
+  return `<select id="goldOption" aria-label="Chọn hiệu ứng">${options.map(({ id, label }) =>
+    `<option value="${esc(id)}">${esc(label)}</option>`).join('')}</select>`;
+}
+
+function promptHTML(g, meIdx, meP, goldEffect) {
   const pend = g.pending;
   const P = (i) => `<b>${esc(g.players[i].name)}</b>`;
   if (g.winner) return '<h4>Ván đấu đã kết thúc.</h4><div class="muted">Xem kết quả ở trên.</div>';
+  if (goldEffect) {
+    const { effect, source } = ui.mode;
+    const title = effect ? GOLD_CARD_EFFECTS[goldEffect.card.name][effect] : `Chọn hiệu ứng của ${goldEffect.card.name}`;
+    return `<h4 class="gold-prompt-title">${goldCardArtHTML(goldEffect.card)}${esc(title)}</h4>${effect ? `
+      <div class="muted">Bấm avatar có viền vàng để xác nhận mục tiêu.</div>
+      <div class="row"><button type="button" class="btn secondary small" data-act="goldEffectBack">Đổi hiệu ứng</button>
+      ${source === 'shop' ? '<button type="button" class="btn secondary small" data-act="cancel">Hủy</button>' : ''}</div>` : ''}`;
+  }
+  if (ui.mode?.kind === 'goldBuy') {
+    const card = g.goldRush.shop.find(({ id }) => id === ui.mode.cardId);
+    const offer = g.me.goldBuys.find(({ id }) => id === card.id);
+    return `<h4 class="gold-prompt-title">${goldCardArtHTML(card)}${esc(card.name)} · ${card.price} vàng</h4>
+      ${goldOptionsHTML(offer.options)}
+      ${offer.discount ? `<label><input id="goldDiscount" type="checkbox" ${meP.gold < card.price ? 'checked disabled' : ''}> Dùng giảm giá Pretty Luzena</label>` : ''}
+      <div class="row"><button class="btn" data-act="buyGold">Mua</button><button class="btn secondary" data-act="cancel">Hủy</button></div>`;
+  }
+  if (ui.mode?.kind === 'goldEquipmentBuy') {
+    const { target, price } = ui.mode.offer;
+    const equipment = g.players.find((p) => p.name === target).goldEquipment;
+    return `<h4 class="gold-prompt-title">${goldCardArtHTML(equipment)}Mua lại ${esc(equipment.name)}</h4>
+      <div>Trả <b>${price} vàng</b> cho ${esc(target)}. Bạn có ${meP.gold} vàng.</div>
+      ${meP.goldEquipment ? `<div class="muted">Lá mua lại sẽ thay ${esc(meP.goldEquipment.name)} trong ô trang bị của bạn.</div>` : ''}
+      <div class="row"><button type="button" class="btn" data-act="buyPlayerGoldEquipment" ${meP.gold < price || ui.mode.submitting ? 'disabled' : ''}>Xác nhận</button>
+      <button type="button" class="btn secondary" data-act="cancel">Hủy</button></div>`;
+  }
+  if (ui.mode?.kind === 'goldSkill') {
+    const skill = g.me.goldSkills.find(({ skill }) => skill === ui.mode.skill);
+    return `<h4>${esc(skill.label)} · ${skill.price} vàng</h4>${goldOptionsHTML(skill.options)}
+      <div class="row"><button class="btn" data-act="useGoldSkill">Xác nhận</button><button class="btn secondary" data-act="cancel">Hủy</button></div>`;
+  }
   if (ui.mode?.kind === 'cost') {
     const c = g.me.hand.find((card) => card.id === ui.mode.cardId);
     return `<h4>${esc(cardDisplayName(c))} · Chọn thêm 1 lá trên tay để bỏ</h4>
@@ -1889,6 +2103,11 @@ function promptHTML(g, meIdx, meP) {
         <button class="btn" data-act="saved" data-card-id="${saved?.id}" data-from="hand">Cứu và lấy bài trên tay</button>
         <button class="btn secondary" data-act="take">Bỏ qua</button></div>`;
     }
+    case 'goldSave':
+      if (!mine) return `<h4>${P(pend.player)} đang chọn có dùng vàng để sống sót…</h4>`;
+      return `<h4>Gold Rush · Dùng vàng để sống sót</h4>
+        <div class="row"><button class="btn green" data-act="goldSave">Dùng hết ${meP.gold} vàng để còn 1 máu</button>
+        <button class="btn secondary" data-act="take">Bỏ qua</button></div>`;
     case 'valleyDiscard':
       if (!mine) return `<h4>${P(pend.player)} đang xử lý ${esc(pend.name)}…</h4>`;
       return `<h4>${esc(pend.name)} · ${pend.count ? `Chọn ${pend.count} lá trên tay để bỏ` : 'Bạn đã hết bài'}</h4>
@@ -1896,6 +2115,19 @@ function promptHTML(g, meIdx, meP) {
         <div class="row">
         ${pend.count ? `<button class="btn" data-act="valleyDiscard" ${ui.selected.length === pend.count ? '' : 'disabled'}>Bỏ bài đã chọn</button>` : ''}
         ${pend.name === 'Bandidos' ? '<button class="btn secondary" data-act="take">Chịu đòn</button>' : ''}</div>`;
+    case 'goldDutch':
+      if (!mine) return `<h4>${P(pend.player)} đang chọn bài (Dutch Will)…</h4>`;
+      return `<h4>Dutch Will · Bỏ một lá để nhận 1 vàng</h4><div class="row">${pend.cards.map((card) =>
+        `<button class="btn" data-act="goldDutch" data-card-id="${card.id}">${esc(cardDisplayName(card))} ${card.rank}${SUIT[card.suit]}</button>`).join('')}</div>`;
+    case 'goldChoice':
+      if (!mine) return `<h4>${P(pend.player)} đang dùng ${esc(pend.card.name)}…</h4>`;
+      return `<h4 class="gold-prompt-title">${goldCardArtHTML(pend.card)}${esc(pend.card.name)}</h4>${goldOptionsHTML(pend.options)}
+        <button class="btn" data-act="goldChoice">${pend.options.length ? 'Dùng lá' : 'Bỏ lá'}</button>`;
+    case 'goldExtraDiscard':
+      if (!mine) return `<h4>${P(pend.player)} đang bỏ bài trước lượt thêm…</h4>`;
+      return `<h4>Gold Rush · Chọn ${pend.count} lá trên tay để bỏ</h4>
+        <div class="muted">Bấm trực tiếp vào bài trên tay. Đã chọn ${ui.selected.length}/${pend.count}.</div>
+        <button class="btn" data-act="goldExtraDiscard" ${ui.selected.length === pend.count ? '' : 'disabled'}>Bắt đầu lượt thêm</button>`;
     case 'poker':
       if (!mine) return `<h4>${P(pend.player)} đang chọn bài từ Poker…</h4>`;
       return '<h4>Poker · Chọn bài giữa bàn</h4>';
@@ -1977,6 +2209,13 @@ function actionsHTML(g, meP, canPlay) {
       <button class="btn blue small" data-act="saved" data-card-id="${card.id}" data-from="hand" data-owner="${name}">Cứu và lấy bài trên tay</button>`);
   }
   if (canPlay && !ui.mode) {
+    if (g.goldRush) {
+      const beer = g.me.hand.find((card) => card.name === 'Beer');
+      if (beer) out.push(`<button class="btn" data-act="beerGold" data-card-id="${beer.id}">Đổi Beer lấy 1 vàng</button>`);
+      for (const action of g.me.goldSkills || []) {
+        out.push(`<button class="btn" data-act="goldSkillMode" data-skill="${action.skill}">${esc(action.label)} · ${action.price} G</button>`);
+      }
+    }
     for (const c of meP.eq) {
       if (!c.ready || !cardInfo(c).activate) continue;
       if (cardInfo(c).effect === 'heal' && (meP.ghost || meP.hp >= meP.maxHp)) continue;
@@ -1996,7 +2235,7 @@ function actionsHTML(g, meP, canPlay) {
     if (excess > 0) out.push(`<button class="btn" data-act="discardMode">🗑️ Bỏ bớt ${excess} lá rồi kết thúc</button>`);
     else out.push('<button class="btn green" data-act="endTurn">✅ Kết thúc lượt</button>');
   }
-  if (abilityOf(meP) === 'Sid Ketchum' && !meP.ghost && meP.hp < meP.maxHp && g.me.hand.length >= 2 && (!ui.mode || ui.mode.kind === 'valleyDiscard')) out.push('<button class="btn blue" data-act="sidMode">Dùng kỹ năng Sid (bỏ 2 lá, +1 máu)</button>');
+  if (abilityOf(meP) === 'Sid Ketchum' && !meP.ghost && meP.hp > 0 && meP.hp < meP.maxHp && g.me.hand.length >= 2 && (!ui.mode || ui.mode.kind === 'valleyDiscard')) out.push('<button class="btn blue" data-act="sidMode">Dùng kỹ năng Sid (bỏ 2 lá, +1 máu)</button>');
   out.push(meP.ghost ? '<span class="muted">Cuối lượt Ghost tự bỏ bài trên tay và các trang bị khác.</span>'
     : `<span class="muted">Máu ${meP.hp}/${meP.maxHp} · ${g.me.hand.length} lá trên tay (tối đa giữ ${g.me.handLimit ?? meP.hp} lá khi hết lượt)</span>`);
   return out.join('');
@@ -2693,7 +2932,7 @@ function renderMatchResult(g) {
 
 const sendAction = (action) => api(`/api/rooms/${ROOM.code}/action`, { action });
 
-const PROJECTILE_ROTATION = { bullet: 90, fist: 90, knife: 49 };
+const PROJECTILE_ROTATION = { bullet: 90, fist: 90, knife: 49, tomahawk: 122 };
 
 function showCombatEffects(game, previous) {
   if (!previous) return false;
@@ -2801,10 +3040,60 @@ function animatePlayedCard(card, origin, action, player) {
   animation.oncancel = () => flyer.remove();
 }
 
-function bindGame(g, meIdx, meP, canPlay, myPrompt) {
+function bindGame(g, meIdx, meP, canPlay, myPrompt, goldEffect) {
   if (!g.me) return;
   const main = $('#mainArea');
   const pend = g.pending;
+  async function submitGoldEffect(option) {
+    const mode = ui.mode;
+    if (mode.submitting) return;
+    mode.submitting = true;
+    try {
+      if (mode.source === 'draw') await sendAction({ type: 'goldChoice', option });
+      else {
+        const discount = goldEffect.discount && (mode.discount || meP.gold < goldEffect.card.price);
+        await sendAction({ type: 'buyGold', cardId: mode.cardId, option, discount: !!discount });
+      }
+    } catch (error) {
+      mode.submitting = false;
+      throw error;
+    }
+  }
+  const goldDialog = main.querySelector('#goldEffectDialog');
+  if (goldDialog && !$('#pauseDialog')?.open) {
+    const mode = ui.mode;
+    const back = () => {
+      if (mode.submitting) return;
+      if (mode.target !== undefined) delete mode.target;
+      else if (mode.source === 'shop') ui.mode = null;
+      else return;
+      renderGame();
+      $('#mainArea .player.targetable')?.focus();
+    };
+    goldDialog.oncancel = (event) => { event.preventDefault(); back(); };
+    const backButton = goldDialog.querySelector('[data-gold-back]');
+    if (backButton) backButton.onclick = back;
+    const discardButton = goldDialog.querySelector('[data-gold-discard]');
+    if (discardButton) discardButton.onclick = run(() => submitGoldEffect());
+    const discount = goldDialog.querySelector('#goldEffectDiscount');
+    if (discount) discount.onchange = () => { mode.discount = discount.checked; };
+    goldDialog.querySelectorAll('[data-gold-effect]').forEach((button) => button.onclick = run(async () => {
+      if (mode.submitting) return;
+      const effect = button.dataset.goldEffect;
+      const first = goldEffect.options.find((option) => option.effect === effect);
+      if (!first) return;
+      if (goldEffectTarget(first, meIdx) === undefined) return submitGoldEffect(first.id);
+      mode.effect = effect;
+      renderGame();
+      $('#mainArea .player.targetable')?.focus();
+    }));
+    goldDialog.querySelectorAll('[data-tc]').forEach((button) => button.onclick = run(() => {
+      const option = goldEffect.options.find((o) => o.effect === mode.effect && o.target === mode.target &&
+        String(o.targetCard) === button.dataset.tc);
+      if (option) return submitGoldEffect(option.id);
+    }));
+    goldDialog.showModal();
+  }
   const equipmentFrame = main.querySelector('.eq-collapsible');
   if (equipmentFrame) {
     equipmentFrame.onpointerenter = (event) => {
@@ -2834,12 +3123,12 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
   main.querySelectorAll('#hand .card').forEach((el) => el.onclick = run(async () => {
     const id = Number(el.dataset.card);
     const c = g.me.hand.find((x) => x.id === id);
-    if (ui.mode && ['discard', 'sid', 'skill', 'valleyDiscard'].includes(ui.mode.kind)) {
+    if (ui.mode && ['discard', 'sid', 'skill', 'valleyDiscard', 'goldExtraDiscard'].includes(ui.mode.kind)) {
       if (!isClickable(c, g, meP)) return;
       let max = 2;
       if (ui.mode.kind === 'discard') max = discardExcess(g, meP);
       if (ui.mode.kind === 'skill') max = skillCardCount(ui.mode.skill);
-      if (ui.mode.kind === 'valleyDiscard') max = pend.count;
+      if (['valleyDiscard', 'goldExtraDiscard'].includes(ui.mode.kind)) max = pend.count;
       if (ui.selected.includes(id)) ui.selected = ui.selected.filter((x) => x !== id);
       else if (ui.selected.length < max) ui.selected.push(id);
       else if (max === 1 && ui.mode.kind === 'skill') ui.selected = [id];
@@ -2876,7 +3165,8 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
       const nm = effectiveName(c, meP);
       if (nm === 'Missed') return toast('Missed! chỉ dùng khi bị bắn.');
       if (nm === 'Bang') return toast(g.bangsPlayed >= 1 ? 'Mỗi lượt chỉ được 1 Bang!.' : 'Không có ai trong tầm bắn.');
-      if (nm === 'Beer') return toast('Không dùng Beer được lúc này.');
+      if (nm === 'Beer') return toast(beerHealingAllowed(g) ? 'Không dùng Beer được lúc này.'
+        : 'Beer chỉ hồi máu khi còn ít nhất 3 người sống (không tính Ghost).');
       return toast('Không dùng được lá này lúc này.');
     }
     if (cardInfo(c).discardCost) { ui.mode = { kind: 'cost', cardId: id }; return renderGame(); }
@@ -2897,6 +3187,14 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
   });
 
   main.querySelectorAll('.player').forEach((el) => el.onclick = run(async () => {
+    if (goldEffect && ui.mode?.effect) {
+      if (ui.mode.submitting) return;
+      const index = g.players.findIndex((player) => player.name === el.dataset.player);
+      const options = goldEffect.options.filter((option) => option.effect === ui.mode.effect && goldEffectTarget(option, meIdx) === index);
+      if (options.length === 1) return submitGoldEffect(options[0].id);
+      if (options.length > 1) { ui.mode.target = index; return renderGame(); }
+      return;
+    }
     if (myPrompt && pend.type === 'draw' && pend.options.includes('evelyn')) {
       const target = g.players.find((p) => p.name === el.dataset.player);
       if (target && docTarget(target, g)) return sendAction({ type: 'drawChoice', from: 'evelyn', target: target.name });
@@ -2962,6 +3260,57 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
   main.querySelectorAll('[data-act]').forEach((el) => el.onclick = run(async (event) => {
     const act = el.dataset.act;
     if (act === 'cancel') { ui.mode = null; ui.selected = []; return renderGame(); }
+    if (act === 'goldEffectBack') {
+      if (ui.mode.submitting) return;
+      delete ui.mode.effect;
+      delete ui.mode.target;
+      return renderGame();
+    }
+    if (act === 'goldBuyMode') {
+      const cardId = Number(el.dataset.cardId);
+      const card = g.goldRush.shop.find((item) => item.id === cardId);
+      ui.mode = GOLD_CARD_EFFECTS[card.name] ? { kind: 'goldEffect', source: 'shop', cardId } : { kind: 'goldBuy', cardId };
+      return renderGame();
+    }
+    if (act === 'goldEquipmentBuyMode') {
+      event.stopPropagation();
+      const offer = g.me.goldEquipmentOffers?.find(({ id, target }) => id === Number(el.dataset.cardId) && target === el.dataset.owner);
+      if (!offer) return;
+      ui.mode = { kind: 'goldEquipmentBuy', offer };
+      return renderGame();
+    }
+    if (act === 'buyPlayerGoldEquipment') {
+      const mode = ui.mode;
+      if (mode?.kind !== 'goldEquipmentBuy' || mode.submitting) return;
+      mode.submitting = true;
+      el.disabled = true;
+      const { target, id } = mode.offer;
+      try { await sendAction({ type: act, target, cardId: id }); }
+      catch (error) {
+        mode.submitting = false;
+        if (ui.mode === mode) renderGame();
+        throw error;
+      }
+      return;
+    }
+    if (act === 'buyGold') {
+      const mode = ui.mode;
+      if (mode?.kind !== 'goldBuy') return;
+      await sendAction({ type: act, cardId: mode.cardId, option: $('#goldOption')?.value, discount: Boolean($('#goldDiscount')?.checked) });
+      // Bản tin phòng có thể đã mở bước bỏ bài trước khi yêu cầu mua trả về.
+      if (ui.mode === mode) ui.mode = null;
+      return;
+    }
+    if (act === 'goldSkillMode') {
+      const skill = g.me.goldSkills.find((item) => item.skill === el.dataset.skill);
+      if (!skill.options) return sendAction({ type: 'goldSkill', skill: skill.skill });
+      ui.mode = { kind: 'goldSkill', skill: skill.skill };
+      return renderGame();
+    }
+    if (act === 'useGoldSkill') return sendAction({ type: 'goldSkill', skill: ui.mode.skill, option: $('#goldOption')?.value });
+    if (act === 'beerGold') return sendAction({ type: 'play', cardId: Number(el.dataset.cardId), forGold: true });
+    if (act === 'goldDutch') return sendAction({ type: act, cardId: Number(el.dataset.cardId) });
+    if (act === 'goldChoice') return sendAction({ type: act, option: $('#goldOption')?.value });
     if (act === 'asBang') { ui.mode = { kind: 'asBang' }; return renderGame(); }
     if (act === 'secondTarget' && ui.mode?.kind === 'fanning') {
       const { cardId, target } = ui.mode;
@@ -2971,8 +3320,8 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
     if (['escape', 'saved', 'lemonade'].includes(act)) {
       return sendAction({ type: act, cardId: Number(el.dataset.cardId), from: el.dataset.from, target: el.dataset.owner });
     }
-    if (act === 'valleyDiscard') {
-      if (ui.mode?.kind !== 'valleyDiscard' || ui.selected.length !== pend.count) return;
+    if (act === 'valleyDiscard' || act === 'goldExtraDiscard') {
+      if (ui.mode?.kind !== act || ui.selected.length !== pend.count) return;
       return sendAction({ type: act, cardIds: [...ui.selected] });
     }
     if (act === 'confirmBrawl' && ui.mode?.kind === 'brawl') {
@@ -3007,7 +3356,7 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
     if (act === 'confirmSid') { const ids = ui.selected; ui.mode = null; ui.selected = []; return sendAction({ type: 'sid', cardIds: ids }); }
     if (act === 'confirmKit') { const ids = ui.selected; ui.mode = null; ui.selected = []; return sendAction({ type: 'kit', cardIds: ids }); }
     if (act === 'endTurn') return sendAction({ type: 'endTurn' });
-    if (act === 'take') return sendAction({ type: 'take' });
+    if (act === 'take' || act === 'goldSave') return sendAction({ type: act });
     if (act === 'barrel') return sendAction({ type: 'barrel' });
     if (act === 'respondEquipment') return sendAction({ type: 'respond', cardId: Number(el.dataset.eqid) });
     if (act === 'activate') {
@@ -3024,17 +3373,19 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt) {
   }));
 }
 
-function chooseTargetCard(card, p, type, costCardId) {
-  const modal = $('#modal');
-  modal.innerHTML = `<div class="panel"><h3>${esc(cardDisplayName(card))}: chọn lá của ${esc(p.name)}</h3>
-    <div class="row">
-      ${p.handCount ? `<button class="btn" data-tc="hand">🂠 1 lá ngẫu nhiên trên tay (${p.handCount})</button>` : ''}
+function targetCardButtonsHTML(p) {
+  return `${p.handCount ? `<button class="btn" data-tc="hand">🂠 1 lá ngẫu nhiên trên tay (${p.handCount})</button>` : ''}
       ${p.eq.map((c) => {
         const info = cardInfo(c);
         const name = cardDisplayName(c);
         return `<button class="btn ${info.type === 'green' ? 'green' : 'blue'}" data-tc="${c.id}" ${tooltipAttrs(name, info.desc)}>${CARD_ART.has(c.name) ? `<img class="btn-art" src="${cardArtSrc(c.name)}" alt="">` : info.icon} ${esc(name)}</button>`;
-      }).join('')}
-    </div>
+      }).join('')}`;
+}
+
+function chooseTargetCard(card, p, type, costCardId) {
+  const modal = $('#modal');
+  modal.innerHTML = `<div class="panel"><h3>${esc(cardDisplayName(card))}: chọn lá của ${esc(p.name)}</h3>
+    <div class="row">${targetCardButtonsHTML(p)}</div>
     <div class="row" style="margin-top:14px"><button class="btn secondary small" data-tc="cancel">Huỷ</button></div></div>`;
   modal.classList.remove('hidden');
   modal.querySelectorAll('[data-tc]').forEach((b) => b.onclick = run(async () => {

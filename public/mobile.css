@@ -49,6 +49,7 @@ main { padding: 6px 8px; }
   height: clamp(280px, calc(100dvh - var(--dock-h, 260px) - var(--eqs) - 56px), 140vw);
   margin: calc(var(--eqs) + 30px) 0 20px; /* chừa chỗ cho thanh máu của ghế mình ở đáy bàn */
 }
+.with-gold-rush .arena { height: clamp(470px, calc(100dvh - var(--dock-h, 260px) + 40px), 570px); margin-bottom: 64px; }
 .arena.choose-table { height: auto; aspect-ratio: 1 / 1.1; margin: 34px 0 26px; }
 .choose-center { width: 56%; gap: 3px; }
 .choose-center .crole { font-size: 14px; }
@@ -72,6 +73,18 @@ main { padding: 6px 8px; }
 .verdict { font-size: 15px; padding: 3px 8px; }
 
 .arena .piles { gap: 8px; }
+.arena .piles.has-gold-shop { flex-wrap: wrap; justify-content: center; width: min(260px, 85%); }
+.has-gold-shop .gold-shop { flex-basis: 100%; padding: 4px; }
+.gold-shop-row { justify-content: center; }
+.gold-shop-row .gold-card { flex: 1 1 0; width: auto; min-width: 0; min-height: 42px; font-size: 10px; }
+.gold-card-price { top: 0; width: 16px; height: 16px; }
+.gold-shop-row .gold-card-art { width: 26px; }
+.gold-stock { width: 29px; min-height: 42px; }
+.gold-equipment { top: 50%; transform: translateY(-50%); max-width: 51px; font-size: 10px; }
+.with-gold-rush .gold-equipment { max-width: 44px; }
+.gold-equipment-name { font-size: 8px; }
+button.gold-equipment-name { min-height: 24px; scroll-margin-bottom: var(--dock-h, 260px); }
+.gold-equipment .gold-card-art { width: 15px; }
 .arena .card-back, .arena .card.small { width: 42px; height: 60px; font-size: 10px; }
 .arena .card.small .icon { font-size: 15px; }
 .arena .card.small .cname { font-size: 8.5px; }

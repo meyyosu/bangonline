@@ -12,7 +12,7 @@ Giải nén rồi bấm đúp **`CHAY-GAME.bat`**. Script sẽ tự:
 1. Tải Node.js bản portable vào thư mục `node/` (chỉ lần đầu, cần Internet). Không cài gì vào hệ thống.
 2. Mở cổng 3000 trên tường lửa (chỉ lần đầu; khi Windows hỏi quyền Administrator thì bấm **Yes**).
 3. Tìm IP Radmin VPN (26.x.x.x), copy link cho bạn bè vào clipboard và mở trình duyệt.
-4. Tự nạp dữ liệu Dodge City và Valley of Shadows để chủ phòng chọn bản mở rộng khi tạo phòng.
+4. Tự nạp dữ liệu Dodge City, Valley of Shadows và Gold Rush để chủ phòng chọn bản mở rộng khi tạo phòng.
 
 Giữ cửa sổ đen mở trong lúc chơi; đóng nó là tắt server. Bạn bè chỉ cần mở link bằng trình duyệt, không phải cài gì.
 
@@ -48,6 +48,8 @@ Mở [127.0.0.1:3001](http://127.0.0.1:3001) trên máy này và đăng ký tài
 **Valley of Shadows** được nạp từ `valley-of-shadow.json` và có ô riêng trong sảnh. Bật riêng Valley of Shadows dùng 96 lá và 25 nhân vật. Bật cả hai mở rộng dùng 130 lá và 40 nhân vật. Ghost tham gia với 0 máu, có thể dùng trang bị và bị Jail. Hết lượt, Ghost tự bỏ bài trên tay cùng các lá đặt trước mặt, trừ chính lá Ghost. Dynamite và phép tính khoảng cách đều bỏ qua ghế Ghost. Ghost đứng ngoài các hiệu ứng cả bàn, kể cả khi tự đánh lá đó. Khi Sheriff bị hạ, chỉ người thực sự còn sống được tính khi xét thắng cho Renegade.
 
 **Annie Versary** có mặt trong danh sách nhân vật của mọi phòng. Annie có 4 máu và có thể dùng một lá bất kỳ trên tay như Bang!. Khi dùng để bắn, lá đó tính vào giới hạn Bang! của lượt và có thể nhận thưởng Bounty nếu bắn trúng.
+
+**Gold Rush** được nạp từ `gold-rush.json`. Tích ô **Bản mở rộng: Gold Rush** khi tạo phòng để thêm 24 lá trong bộ riêng. Khi Sheriff bắt đầu lượt đầu, ba lá được lật tại **Gold Rush Shop**. Túi chữ **G** cạnh mỗi avatar hiển thị vàng công khai và trang bị Gold Rush. Mỗi người có một ô trang bị viền đen. Trang bị mới thay lá đang có trong ô. Wanted đặt dấu Truy nã riêng cạnh thanh máu. Lá viền nâu dùng ngay khi mua. Mỗi lượt chọn có một ứng viên Gold Rush và một lượt đổi riêng cho mỗi nhóm nếu còn ứng viên phù hợp.
 
 Người cầm **Saved!** có thể cứu ngay khi mục tiêu đang chờ phản ứng với đòn tấn công. Lá này chặn 1 sát thương và kết thúc bước phản ứng của mục tiêu. Đòn Aim vẫn gây 1 sát thương còn lại.
 

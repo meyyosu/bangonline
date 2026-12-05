@@ -415,6 +415,8 @@ for (const dodgeCity of [false, true]) test(`room API protects settings and pass
   const approvedSounds = [
     ['bangload.mp3', 'audio/mpeg'], ['indian1.mp3', 'audio/mpeg'],
     ['dynamite_start.wav', 'audio/wav'], ['dynamite_explode.wav', 'audio/wav'],
+    ['bottle.mp3', 'audio/mpeg'], ['goldrush.mp3', 'audio/mpeg'],
+    ['rhum.mp3', 'audio/mpeg'], ['unionpacific.mp3', 'audio/mpeg'],
   ];
   const excludedSounds = ['dynamite.mp3', 'dynamitearmed.mp3', 'dynamiteexploded.mp3'];
   for (const file of [...approvedSounds.map(([file]) => file), ...excludedSounds]) {
@@ -503,7 +505,7 @@ for (const dodgeCity of [false, true]) test(`room API protects settings and pass
     assert.deepEqual((await view(0, code)).bots, []);
     assert.equal((await request(0, url + '/settings', { turnSeconds: 601, password: '' })).status, 400);
     let room = await view(0, code);
-    assert.deepEqual(room.server, { features: ['endSummary', 'freeReset', 'winProb3'], stale: false });
+    assert.deepEqual(room.server, { features: ['endSummary', 'freeReset', 'winProb3', 'goldRush', 'goldEquipmentBuy', 'wantedDebuff'], stale: false });
     assert.equal(room.hasPassword, true);
     assert.equal(room.turnSeconds, 10);
     assert.equal(room.fasterBots, dodgeCity);
@@ -702,10 +704,10 @@ test('room view warns when the code on disk is newer than the running server', a
       return JSON.parse(text.split('\n\n')[0].slice(6)).room.server;
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
-    assert.deepEqual(await server(), { features: ['endSummary', 'freeReset', 'winProb3'], stale: false });
+    assert.deepEqual(await server(), { features: ['endSummary', 'freeReset', 'winProb3', 'goldRush', 'goldEquipmentBuy', 'wantedDebuff'], stale: false });
     fs.appendFileSync(path.join(dir, 'game.js'), '\n// cập nhật giả lập\n');
     await new Promise((resolve) => setTimeout(resolve, 400));
-    assert.deepEqual(await server(), { features: ['endSummary', 'freeReset', 'winProb3'], stale: true });
+    assert.deepEqual(await server(), { features: ['endSummary', 'freeReset', 'winProb3', 'goldRush', 'goldEquipmentBuy', 'wantedDebuff'], stale: true });
   } finally {
     child.kill();
     await new Promise((resolve) => child.exitCode !== null ? resolve() : child.once('exit', resolve));

@@ -106,6 +106,49 @@ test('Ghost can equip a gun plus blue and green cards and clears them at end of 
   assertConservation(game);
 });
 
+test('Beer heals and saves only with at least three living players, excluding Ghosts', () => {
+  const source = readFileSync(join(__dirname, '../public/app.js'), 'utf8');
+  const client = source.slice(source.indexOf('function isClickable('), source.indexOf('function promptHTML('));
+  for (const count of [3, 2]) {
+    const { game, actor, target } = setup();
+    target.role = 'Renegade';
+    const [ghost, ...others] = game.players.filter((p) => p !== actor && p !== target);
+    game.kill(game.idx(ghost.name), null);
+    play(game, actor, 'Ghost', ghost);
+    for (const p of others.slice(count - 2)) game.kill(game.idx(p.name), null);
+    assert.equal(game.living().length, count);
+    assert.equal(game.alive().length, count + 1);
+
+    const beer = deal(game, actor, 'Beer');
+    actor.hp = actor.maxHp - 1;
+    const view = game.viewFor(actor.name);
+    const allowed = count === 3;
+    assert.equal(vm.runInNewContext(`${client}\nisClickable(beer, view, view.players[view.me.index])`, {
+      view, beer, ui: { mode: null }, effectiveName: (card) => card.name,
+      cardInfo: (card) => CARD_INFO[card.name], targetFilter: () => null,
+    }), allowed);
+    const drink = () => game.act(actor.name, { type: 'play', cardId: beer.id });
+    if (allowed) {
+      drink();
+      assert.equal(actor.hp, actor.maxHp);
+      assert.ok(game.discard.includes(beer));
+    } else {
+      assert.throws(drink, /3 người sống/);
+      assert.equal(actor.hp, actor.maxHp - 1);
+      assert.ok(actor.hand.includes(beer));
+    }
+
+    target.hp = 1;
+    deal(game, target, 'Beer');
+    play(game, actor, 'Bang', target);
+    game.act(target.name, { type: 'take' });
+    assert.equal(target.alive, allowed);
+    assert.equal(game.stats[game.idx(target.name)].healed, allowed ? 1 : 0);
+    assert.equal(game.log.some((entry) => entry.includes(`${target.name} uống Beer để sống sót`)), allowed);
+    assertConservation(game);
+  }
+});
+
 test('Ghost can be jailed, loses the turn on failure and exits when its card is removed', () => {
   const { game, actor, target } = setup();
   const ti = game.idx(target.name);
@@ -304,6 +347,22 @@ test('Saved! played by a third player ends the Bang response immediately and log
   assertConservation(game);
 });
 
+test('Tomahawk uses its own projectile and the normal damage effect', () => {
+  const { game, actor, target } = setup();
+  const targetIndex = game.idx(target.name);
+  const hp = target.hp;
+  play(game, actor, 'Tomahawk', target);
+  assert.deepEqual(game.viewFor(null).combatEffects.at(-1), {
+    seq: 1, type: 'shot', source: game.turn, target: targetIndex, projectile: 'tomahawk',
+  });
+  game.act(target.name, { type: 'take' });
+  assert.equal(target.hp, hp - 1);
+  assert.deepEqual(game.viewFor(null).combatEffects.at(-1), { seq: 2, type: 'damage', player: targetIndex, amount: 1 });
+  play(game, actor, 'Bang', target);
+  assert.equal(game.viewFor(null).combatEffects.at(-1).projectile, 'bullet');
+  assertConservation(game);
+});
+
 test('Aim can be chosen first and shares the Bang limit in either play order', () => {
   for (const aimFirst of [true, false]) {
     const { game, actor, target } = setup();
@@ -344,6 +403,44 @@ test('Slab the Killer needs two dodges against Aim and still deals two damage af
     assert.equal(game.pending, null);
     assert.equal(target.hp, second ? hp : hp - 2);
     assertConservation(game);
+  }
+});
+
+test('Ringer shares the Bang limit in either order and can use his skill once with Volcanic', () => {
+  for (const volcanic of [false, true]) {
+    for (const gatlingFirst of [false, true]) {
+      const { game, actor, target } = setup();
+      actor.char = 'Der Spot-Burst Ringer';
+      if (volcanic) play(game, actor, 'Volcanic');
+      const regular = deal(game, actor, 'Bang');
+      const gatling = deal(game, actor, 'Bang');
+      const spare = deal(game, actor, 'Bang');
+      const shoot = () => game.act(actor.name, { type: 'play', cardId: regular.id, target: target.name });
+      const useSkill = (card) => game.act(actor.name, { type: 'skill', cardIds: [card.id] });
+      const sweep = () => useSkill(gatling);
+      const [first, second] = gatlingFirst ? [sweep, shoot] : [shoot, sweep];
+      const resolve = () => {
+        while (game.pending) game.act(game.players[game.pending.player].name, { type: 'take' });
+      };
+
+      first();
+      assert.equal(game.bangsPlayed, 1);
+      resolve();
+      const view = game.viewFor(actor.name);
+      assert.equal(view.me.activeSkill, volcanic && !gatlingFirst ? actor.char : null);
+      if (volcanic) {
+        second();
+        resolve();
+        assert.equal(game.bangsPlayed, 2);
+        assert.throws(() => useSkill(spare), /Không thể dùng kỹ năng/);
+        assert.ok(actor.hand.includes(spare));
+      } else {
+        assert.throws(second, gatlingFirst ? /giới hạn|1 Bang!/ : /Không thể dùng kỹ năng/);
+        assert.equal(game.bangsPlayed, 1);
+        assert.ok(actor.hand.includes(gatlingFirst ? regular : gatling));
+      }
+      assertConservation(game);
+    }
   }
 });
 
@@ -701,6 +798,7 @@ test('Henry Block responds before a card leaves his table, including a Ghost anc
   assert.deepEqual(target.eq, [ghost]);
   assert.equal(game.pending.source, game.idx(target.name));
   assert.equal(game.pending.player, game.turn);
+  assert.deepEqual(game.viewFor(null).sounds.at(-1).files, ['bangsound_pepperbox']);
   game.act(actor.name, { type: 'take' });
   assert.equal(target.alive, false);
   assert.ok(game.discard.includes(ghost));

@@ -13,7 +13,7 @@ const SUIT_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const CARD_INFO = {
   'Bang': { type: 'brown', icon: '💥', desc: 'Bắn một người trong tầm súng. Mỗi lượt chỉ được dùng 1 lần.' },
   'Missed': { type: 'brown', icon: '🙅', desc: 'Né một phát Bang! (chỉ dùng khi bị bắn).' },
-  'Beer': { type: 'brown', icon: '🍺', desc: 'Hồi 1 máu. Vô dụng khi chỉ còn 2 người. Tự động dùng khi sắp chết.' },
+  'Beer': { type: 'brown', icon: '🍺', desc: 'Hồi 1 máu. Tự động dùng khi sắp chết. Chỉ hồi máu khi còn ít nhất 3 người sống (không tính Ghost).' },
   'Saloon': { type: 'brown', icon: '🥃', desc: 'Mọi người còn sống hồi 1 máu.' },
   'Stagecoach': { type: 'brown', icon: '🐎', desc: 'Rút 2 lá.' },
   'Wells Fargo': { type: 'brown', icon: '💰', desc: 'Rút 3 lá.' },
@@ -208,6 +208,36 @@ function loadValley() {
 }
 const VALLEY = loadValley();
 
+function loadGoldRush() {
+  try {
+    const bytes = readFileSync(join(__dirname, 'gold-rush.json'));
+    const data = JSON.parse(bytes.toString('utf8'));
+    const cards = [];
+    for (const { name, type, price, copies, desc } of data.cards) {
+      if (!['black', 'brown'].includes(type) || !Number.isInteger(price) || price < 1 ||
+          !Number.isInteger(copies) || copies < 1) throw new Error(`Trang bị không hợp lệ: ${name}.`);
+      for (let i = 0; i < copies; i++) cards.push({ id: cards.length + 1, name, type, price, desc });
+    }
+    for (const [name, info] of Object.entries(data.characters)) CHAR_INFO[name] = { ...info, goldRush: true };
+    return { cards, characters: Object.keys(data.characters), revision: createHash('sha256').update(bytes).digest('hex') };
+  } catch (error) {
+    if (error.code === 'ENOENT') return { cards: [], characters: [], revision: null };
+    throw new Error(`Không nạp được dữ liệu Gold Rush. ${error.message}`);
+  }
+}
+const GOLD_RUSH = loadGoldRush();
+
+const OPENING_GOLD_RESTRICTIONS = {
+  Bandidos: 'Bandidos chỉ được dùng từ vòng 2 trong Gold Rush.',
+  Jail: 'Trong vòng 1 Gold Rush, chỉ Sheriff được đánh Jail.',
+};
+
+function startingGoldBonus(name) {
+  const character = CHAR_INFO[name];
+  if (character.goldRush || name === 'Tuco Franziskaner') return 0;
+  return character.hp === 3 ? 2 : 1;
+}
+
 function buildDeck(dodgeCity, valleyOfShadow) {
   const deck = [];
   let id = 1;
@@ -240,11 +270,11 @@ const STEAL_SOUNDS = ['cardswap', 'cardswap2'];
 const TARGET_DISCARD_SOUND = 'catbalou1';
 const CAT_BALOU_RELIEF_SOUNDS = ['ohyeah1', 'ohyeah2', 'ohyeah3'];
 const TEAMKILLER_SOUND = 'teamkiller';
-const PROJECTILE_BY_CARD = { Punch: 'fist', Knife: 'knife' };
+const PROJECTILE_BY_CARD = { Punch: 'fist', Knife: 'knife', Tomahawk: 'tomahawk' };
 const HURT_SOUNDS = { female: numberedSounds('hurt_f', 4), male: numberedSounds('hurt_m', 4) };
 const FEMALE_CHARACTERS = new Set([
   'Calamity Janet', 'Rose Doolan', 'Suzy Lafayette', 'Belle Star', 'Elena Fuente', 'Molly Stark', 'Vera Custer',
-  'Black Flower', 'Evelyn Shebang', 'Annie Versary',
+  'Black Flower', 'Evelyn Shebang', 'Annie Versary', 'Madam Yto', 'Pretty Luzena',
 ]);
 const AIM_SOUNDS = { play: ['Aim', 'Aim2'], female: 'aim_success_f', male: 'aim_success_m' };
 const EFFECT_SOUNDS = {
@@ -257,6 +287,7 @@ const PLAY_SOUNDS = { Punch: 'punch1', Gatling: 'gatling', Howitzer: 'howitzer1'
   Knife: 'bangsound_knife', Springfield: 'bangsound_springfield',
   Bandidos: 'bandidos', Fanning: 'fanning', Poker: 'poker', Tomahawk: 'tomahawk', Tornado: 'tornado',
   Beer: 'beerdrink', Saloon: numberedSounds('saloon', 4), Whisky: numberedSounds('whiskey', 2) };
+const GOLD_CARD_SOUNDS = { Bottle: 'bottle', 'Gold Rush': 'goldrush', Rhum: 'rhum', 'Union Pacific': 'unionpacific' };
 const EQUIP_SOUNDS = { Mustang: 'mustang1', Dynamite: 'dynamite_start.wav', Jail: 'prison1', Rattlesnake: 'rattlesnake' };
 const SOUND_FILES = new Set([
   'bangload', 'playerjoin', 'yourturn1', 'equipment1', 'prisonfree', 'playereliminated', 'outlawkilled1', 'dynamite_explode.wav',
@@ -264,7 +295,7 @@ const SOUND_FILES = new Set([
   BARREL_SOUND, TARGET_DISCARD_SOUND, TEAMKILLER_SOUND, ...MISSED_SOUNDS, ...IRON_PLATE_SOUNDS, ...STEAL_SOUNDS, ...CAT_BALOU_RELIEF_SOUNDS,
   ...Object.values(HURT_SOUNDS).flat(), ...Object.values(GUN_SOUNDS).flat(),
   ...Object.values(AIM_SOUNDS).flat(), ...Object.values(EFFECT_SOUNDS),
-  ...Object.values(PLAY_SOUNDS).flat(), ...Object.values(EQUIP_SOUNDS),
+  ...Object.values(PLAY_SOUNDS).flat(), ...Object.values(EQUIP_SOUNDS), ...Object.values(GOLD_CARD_SOUNDS),
 ].map((file) => file.includes('.') ? file : `${file}.mp3`));
 const FACTION = { Sheriff: 'law', Deputy: 'law', Outlaw: 'outlaw', Renegade: 'renegade' };
 const sameFaction = (a, b) => a !== 'Renegade' && FACTION[a] === FACTION[b]; // Renegade không có đồng đội
@@ -303,6 +334,10 @@ class Game {
     const pool = [...BASE_CHARACTERS, 'Annie Versary'];
     if (opts.dodgeCity) pool.push(...Object.keys(DODGE_CITY_CHAR_INFO));
     if (opts.valleyOfShadow) pool.push(...VALLEY.characters);
+    if (opts.goldRush) {
+      if (!GOLD_RUSH.cards.length) fail('Chưa nạp bộ lá Gold Rush.');
+      pool.push(...GOLD_RUSH.characters);
+    }
     const chars = shuffle(pool, this.rng);
     const order = shuffle([...names], this.rng);
     this.players = order.map((name, i) => {
@@ -317,6 +352,14 @@ class Game {
     this.fullDeck = buildDeck(opts.dodgeCity, this.valleyOfShadow); // Dùng bộ bài ban đầu của phòng để tính xác suất rút kiểm tra.
     this.deck = shuffle([...this.fullDeck], this.rng);
     this.discard = [];
+    if (opts.goldRush) {
+      this.goldRush = { deck: shuffle([...GOLD_RUSH.cards], this.rng), shop: [], discard: [] };
+      for (const p of this.players) {
+        p.gold = p.role === 'Sheriff' ? 2 : 0;
+        p.goldEquipment = null;
+        p.wanted = null;
+      }
+    }
     this.log = [];
     this.sounds = [];
     this.soundSeq = 0;
@@ -331,8 +374,8 @@ class Game {
     this.bandits = []; // Tướng cướp: các Outlaw theo thứ tự lần đầu nhắm vào Sheriff
     const choices = opts.characterChoices ?? 1;
     if (!Number.isInteger(choices) || choices < 1 || choices > 4) fail('Số nhân vật để chọn phải từ 1 đến 4.');
-    if (choices > 1) {
-      this.characterChoices = choices;
+    if (choices > 1 || this.goldRush) {
+      this.characterChoices = this.goldRush ? Math.max(2, choices) : choices;
       this.characterPool = chars;
       for (const p of this.players) { p.char = null; p.hp = 0; p.maxHp = 0; }
       this.phase = 'character';
@@ -342,7 +385,31 @@ class Game {
   }
 
   offerCharacters(player) {
-    this.pending = { type: 'character', player, options: shuffle([...this.characterPool], this.rng).slice(0, this.characterChoices) };
+    const pool = shuffle([...this.characterPool], this.rng);
+    const options = pool.slice(0, this.characterChoices);
+    this.pending = { type: 'character', player, options };
+    if (this.goldRush) {
+      const expansion = pool.find((name) => GOLD_RUSH.characters.includes(name));
+      this.pending.options = [...pool.filter((name) => !GOLD_RUSH.characters.includes(name)).slice(0, this.characterChoices - 1), expansion];
+      this.pending.rerolled = {};
+    }
+  }
+
+  characterRerollOptions(pend, character) {
+    const group = GOLD_RUSH.characters.includes(character) ? 'gold' : 'basic';
+    if (!pend.rerolled || pend.rerolled[group]) return [];
+    return this.characterPool.filter((name) => !pend.options.includes(name) &&
+      GOLD_RUSH.characters.includes(name) === (group === 'gold'));
+  }
+
+  rerollCharacter(pi, character) {
+    const pend = this.pending;
+    if (pend.player !== pi || !pend.options.includes(character)) fail('Chọn một nhân vật đang được chia.');
+    const candidates = this.characterRerollOptions(pend, character);
+    if (!candidates.length) fail('Không còn lượt đổi hoặc nhân vật phù hợp để đổi.');
+    const group = GOLD_RUSH.characters.includes(character) ? 'gold' : 'basic';
+    pend.rerolled[group] = true;
+    pend.options[pend.options.indexOf(character)] = candidates[Math.floor(this.rng() * candidates.length)];
   }
 
   chooseCharacter(pi, character) {
@@ -366,7 +433,10 @@ class Game {
   beginGame() {
     this.phase = 'start';
     this.startedAt = Date.now();
-    for (const p of this.players) p.hand.push(...this.draw(p.hp));
+    for (const p of this.players) {
+      p.hand.push(...this.draw(p.hp));
+      if (this.goldRush) p.gold += startingGoldBonus(p.char);
+    }
     this.addLog(`Ván đấu bắt đầu! Sheriff là ${this.players[this.turn].name}.`);
     // Dòng thời gian cán cân: mốc đầu ván (sức mạnh mỗi phe lúc này là chuẩn để so) rồi mỗi hành động một điểm
     this.timeline = [];
@@ -374,6 +444,252 @@ class Game {
     power.balance(this, CARD_INFO);
     this.tlStart = this.players.map((p, i) => this.powerState(i));
     this.startTurn();
+  }
+
+  hasGoldEquipment(p, name) {
+    return p.goldEquipment?.name === name && this.equipmentActive(p);
+  }
+
+  drawGoldCard() {
+    const { deck, discard } = this.goldRush;
+    if (!deck.length) deck.push(...shuffle(discard.splice(0), this.rng));
+    return deck.pop();
+  }
+
+  fillGoldShop() {
+    while (this.goldRush.shop.length < 3) {
+      const card = this.drawGoldCard();
+      if (!card) break;
+      this.goldRush.shop.push(card);
+    }
+  }
+
+  dropGoldEquipment(p) {
+    if (!p.goldEquipment) return;
+    this.goldRush.discard.push(p.goldEquipment);
+    p.goldEquipment = null;
+  }
+
+  dropGoldCards(p) {
+    this.dropGoldEquipment(p);
+    if (p.wanted) {
+      this.goldRush.discard.push(p.wanted);
+      p.wanted = null;
+    }
+  }
+
+  goldOptions(pi, card) {
+    const actor = this.players[pi];
+    const others = this.alive().filter((i) => i !== pi);
+    const direct = (effect, label) => ({ effect, label });
+    const target = (effect, label, seats) => seats.map((i) => ({
+      effect, target: i, label: `${label} · ${this.players[i].name}`,
+    }));
+    const remove = (effect, label, seats) => target(effect, label, seats).flatMap((option) => {
+      const p = this.players[option.target];
+      const choices = p.eq.map((c) => ({ ...option, targetCard: c.id, label: `${option.label} · ${c.name}` }));
+      if (p.hand.length) choices.unshift({ ...option, targetCard: 'hand', label: `${option.label} · bài trên tay` });
+      return choices;
+    });
+    const inRange = others.filter((i) => this.distance(pi, i) <= this.range(actor));
+    let options;
+    switch (card.name) {
+      case 'Shot': options = target('heal', 'Hồi 1 máu', this.living().filter((i) => this.canHeal(this.players[i]))); break;
+      case 'Bottle':
+        options = [
+          ...target('shoot', 'Bắn', inRange),
+          ...remove('steal', 'Lấy bài', others.filter((i) => this.distance(pi, i) === 1)),
+          ...(this.canHeal(actor) ? [direct('heal', 'Hồi 1 máu')] : []),
+        ];
+        break;
+      case 'Pardner':
+        options = [
+          direct('store', 'Mở General Store'),
+          ...target('duel', 'Đấu súng', others),
+          ...remove('discard', 'Buộc bỏ bài', others),
+        ];
+        break;
+      case 'Gold Rush': options = [direct('extra', 'Chơi thêm một lượt')]; break;
+      case 'Rhum': options = this.canHeal(actor) ? [direct('rhum', 'Lật 4 lá để hồi máu')] : []; break;
+      case 'Union Pacific': options = [direct('draw', 'Rút 4 lá')]; break;
+      case 'Wanted': options = target('wanted', 'Đặt Wanted', this.alive().filter((i) => !this.players[i].wanted)); break;
+      case 'Jacky Murieta': options = target('shoot', 'Bắn', inRange); break;
+      default: options = [direct('equip', 'Trang bị')];
+    }
+    return options.map((option) => ({ ...option, id: [option.effect, option.target, option.targetCard].join(':') }));
+  }
+
+  goldSkillOptions(pi) {
+    const p = this.players[pi], skill = this.ability(p);
+    const actions = [];
+    if (p.gold >= 1 && this.hasGoldEquipment(p, 'Gold Pan') && (this.goldUses.pan || 0) < 2) {
+      actions.push({ skill: 'pan', label: 'Gold Pan · Rút 1 lá', price: 1 });
+    }
+    if (p.gold >= 1 && skill === 'Raddie Snake' && (this.goldUses.raddie || 0) < 2) {
+      actions.push({ skill: 'raddie', label: 'Raddie Snake · Rút 1 lá', price: 1 });
+    }
+    if (p.gold >= 2 && this.hasGoldEquipment(p, 'Rucksack') && this.canHeal(p)) {
+      actions.push({ skill: 'rucksack', label: 'Rucksack · Hồi 1 máu', price: 2 });
+    }
+    if (p.gold >= 2 && skill === 'Josh McCloud' && (this.goldRush.deck.length || this.goldRush.discard.length)) {
+      actions.push({ skill: 'josh', label: 'Josh McCloud · Mua lá úp', price: 2 });
+    }
+    if (p.gold >= 2 && skill === 'Jacky Murieta') {
+      const options = this.goldOptions(pi, { name: skill });
+      if (options.length) actions.push({ skill: 'jacky', label: 'Jacky Murieta · Bắn thêm', price: 2, options });
+    }
+    return actions;
+  }
+
+  buyGoldCard(pi, a) {
+    const p = this.players[pi];
+    const shop = this.goldRush.shop;
+    const index = shop.findIndex((card) => card.id === a.cardId);
+    if (index < 0) fail('Lá này đã rời Gold Rush Shop.');
+    const card = shop[index];
+    const option = this.goldOptions(pi, card).find((x) => x.id === a.option);
+    if (!option) fail('Lựa chọn cho lá Gold Rush không hợp lệ.');
+    if (a.discount && (this.ability(p) !== 'Pretty Luzena' || this.goldUses.luzena)) fail('Không thể giảm giá lần này.');
+    const price = card.price - Number(Boolean(a.discount));
+    if (p.gold < price) fail('Bạn không đủ vàng.');
+    p.gold -= price;
+    if (a.discount) this.goldUses.luzena = true;
+    this.recordTransfer(p, [card], 'goldShop', pi, true);
+    const next = this.drawGoldCard();
+    if (next) shop.splice(index, 1, next);
+    else shop.splice(index, 1);
+    this.addLog(`${p.name} mua ${card.name} với ${price} vàng.`);
+    this.applyGoldCard(pi, card, option);
+    this.fillGoldShop();
+  }
+
+  goldEquipmentOffers(buyer) {
+    return this.players.flatMap((seller) => {
+      const card = seller.goldEquipment;
+      return seller !== buyer && seller.alive && card?.type === 'black'
+        ? [{ target: seller.name, id: card.id, price: card.price }] : [];
+    });
+  }
+
+  buyPlayerGoldEquipment(pi, a) {
+    const buyer = this.players[pi];
+    const offer = this.goldEquipmentOffers(buyer).find(({ id, target }) => id === a.cardId && target === a.target);
+    if (!offer) fail('Trang bị Gold Rush này không còn ở trước mặt người chơi đó.');
+    if (buyer.gold < offer.price) fail('Bạn không đủ vàng.');
+    const seller = this.players[this.idx(offer.target)];
+    const card = seller.goldEquipment;
+    buyer.gold -= offer.price;
+    seller.gold += offer.price;
+    seller.goldEquipment = null;
+    this.addLog(`${buyer.name} mua lại ${card.name} của ${seller.name} với ${offer.price} vàng.`);
+    this.applyGoldCard(pi, card, { effect: 'equip' });
+  }
+
+  useGoldSkill(pi, a) {
+    const p = this.players[pi];
+    const action = this.goldSkillOptions(pi).find((x) => x.skill === a.skill);
+    const option = action?.options?.find((x) => x.id === a.option);
+    if (!action || (action.options && !option)) fail('Không thể dùng kỹ năng Gold Rush này.');
+    p.gold -= action.price;
+    switch (action.skill) {
+      case 'pan':
+      case 'raddie':
+        this.goldUses[action.skill] = (this.goldUses[action.skill] || 0) + 1;
+        this.give(p, 1);
+        break;
+      case 'rucksack': this.goldHeal(p, 1); break;
+      case 'jacky': this.startShot(pi, option.target); break;
+      case 'josh': {
+        const card = this.drawGoldCard();
+        this.addLog(`${p.name} dùng 2 vàng mua lá úp ${card.name}.`);
+        if (card.type === 'black' && p.goldEquipment?.name === card.name) this.goldRush.discard.push(card);
+        else {
+          const options = this.goldOptions(pi, card);
+          if (options.length && (options.length > 1 || ['Bottle', 'Pardner'].includes(card.name))) {
+            this.pending = { type: 'goldChoice', player: pi, card };
+          } else if (options.length) this.applyGoldCard(pi, card, options[0]);
+          else this.goldRush.discard.push(card);
+        }
+        break;
+      }
+    }
+  }
+
+  goldHeal(p, amount) {
+    if (!this.canHeal(p)) return;
+    const healed = Math.min(amount, p.maxHp - p.hp);
+    p.hp += healed;
+    this.stats[this.idx(p.name)].healed += healed;
+    this.addLog(`${p.name} hồi ${healed} máu.`);
+  }
+
+  applyGoldCard(pi, card, option) {
+    const p = this.players[pi], ti = option.target ?? pi, target = this.players[ti];
+    const sound = GOLD_CARD_SOUNDS[card.name];
+    if (sound) this.recordSound(sound);
+    if (option.effect === 'equip' || option.effect === 'wanted') {
+      if (option.effect === 'wanted') target.wanted = card;
+      else {
+        this.dropGoldEquipment(target);
+        target.goldEquipment = card;
+        this.stats[pi].equips++;
+      }
+      this.recordSound('equipment1');
+      this.addLog(`${card.name} được đặt trước mặt ${target.name}.`);
+      return;
+    }
+    this.goldRush.discard.push(card);
+    switch (option.effect) {
+      case 'heal':
+        this.goldHeal(target, 1);
+        if (card.name === 'Shot') this.recordSound(randomSound(ti === pi ? PLAY_SOUNDS.Beer : PLAY_SOUNDS.Whisky));
+        break;
+      case 'shoot': this.startShot(pi, ti, { canEscape: true }); break;
+      case 'draw': this.give(p, 4); break;
+      case 'duel':
+        this.pending = { type: 'duel', player: ti, other: pi, canEscape: true };
+        this.recordSound(PLAY_SOUNDS.Duel);
+        break;
+      case 'store': {
+        const order = this.living();
+        const start = order.findIndex((i) => i >= pi);
+        this.openStore(pi, start > 0 ? [...order.slice(start), ...order.slice(0, start)] : order, card);
+        this.recordSound(PLAY_SOUNDS['General Store']);
+        break;
+      }
+      case 'steal':
+      case 'discard': {
+        const selected = this.targetCard(target, option.targetCard);
+        this.applyBrown(pi, ti, card.name, () => this.beforeRemoval(pi, ti, () => {
+          if (selected ? !target.eq.includes(selected) : !target.hand.length) return;
+          const removed = this.removeTargetCard(target, selected);
+          if (option.effect === 'steal') {
+            p.hand.push(removed);
+            this.recordTransfer(p, [removed], ti, null, Boolean(selected), null, selected ? 'eq' : 'hand');
+            this.recordSound(randomSound(STEAL_SOUNDS));
+          } else {
+            this.toDiscard(removed);
+            this.recordTransfer(target, [removed], ti, 'discard', true, null, selected ? 'eq' : 'hand');
+            this.recordSound(TARGET_DISCARD_SOUND);
+          }
+        }));
+        break;
+      }
+      case 'rhum': {
+        const cards = this.draw(this.ability(p) === 'Lucky Duke' ? 5 : 4);
+        this.toDiscard(...cards);
+        this.addLog(`Rhum: ${cards.map(cardStr).join(', ')}.`);
+        this.goldHeal(p, new Set(cards.map((c) => c.suit)).size);
+        break;
+      }
+      case 'extra': {
+        this.goldHeal(p, p.maxHp);
+        const excess = p.hand.length - this.handLimit(p);
+        if (excess > 0 && !p.ghost) this.pending = { type: 'goldExtraDiscard', player: pi };
+        else { this.goldExtraTurn = true; this.nextTurn(); }
+        break;
+      }
+    }
   }
 
   // ---------- dòng thời gian cán cân (tab Diễn biến / Đóng góp) ----------
@@ -454,14 +770,22 @@ class Game {
   }
   toDiscard(...cards) { this.discard.push(...cards); }
   ability(p) { return p.char === 'Vera Custer' ? p.copiedAbility : p.char; }
-  handLimit(p) { return p.ghost ? 0 : this.ability(p) === 'Sean Mallory' ? 10 : p.hp; }
+  handLimit(p) {
+    if (p.ghost) return 0;
+    return Math.max(this.ability(p) === 'Sean Mallory' ? 10 : p.hp, this.hasGoldEquipment(p, 'Gun Belt') ? 8 : 0);
+  }
   canHeal(p) { return !p.ghost && p.hp < p.maxHp; }
+  goldOpeningRound() { return !!this.goldRush && this.roundNumber === 1; }
+  openingCardRestriction(p, name) {
+    return this.goldOpeningRound() && (name !== 'Jail' || p.role !== 'Sheriff') ? OPENING_GOLD_RESTRICTIONS[name] : null;
+  }
   beerHealing(p) { return this.ability(p) === 'Tequila Joe' ? 2 : 1; }
+  beerHealingAllowed() { return this.living().length > 2; }
   equipmentActive(p) {
     const current = this.players[this.turn];
     return p === current || this.ability(current) !== 'Belle Star';
   }
-  ignoresDiamonds(p) { return this.ability(p) === 'Apache Kid'; }
+  ignoresDiamonds(p) { return this.ability(p) === 'Apache Kid' || this.hasGoldEquipment(p, 'Calumet'); }
   ignoredCard(p, card) {
     if (card.suit !== 'D' || !this.ignoresDiamonds(p)) return false;
     this.addLog(`${p.name} miễn hiệu ứng ${card.name} chất Rô.`);
@@ -472,6 +796,7 @@ class Game {
   gun(p) { return p.eq.find((c) => CARD_INFO[c.name].type === 'gun'); }
   range(p) { const g = this.gun(p); return g && this.equipmentActive(p) ? CARD_INFO[g.name].range : 1; }
   unlimitedBang(p) { return this.ability(p) === 'Willy the Kid' || (this.equipmentActive(p) && this.gun(p)?.name === 'Volcanic'); }
+  canPlayBang(p) { return !this.bangsPlayed || this.unlimitedBang(p); }
   barrelCount(p) { return (this.equipmentActive(p) && this.hasEq(p, 'Barrel') ? 1 : 0) + (this.ability(p) === 'Jourdonnais' ? 1 : 0); }
   attackPrompt(source, player, need) {
     return { type: 'bang', source, player, need, got: 0, barrels: this.barrelCount(this.players[player]) };
@@ -532,8 +857,8 @@ class Game {
   }
   // "Rút kiểm tra" (Draw!). Kết quả lần rút gần nhất lưu ở lastCheck để giao diện lật bài cho mọi người xem.
   check(p, success, label) {
-    const luckyDuke = this.ability(p) === 'Lucky Duke';
-    const cards = this.draw(luckyDuke ? 2 : 1);
+    const count = 1 + Number(this.ability(p) === 'Lucky Duke') + Number(this.hasGoldEquipment(p, 'Horseshoe'));
+    const cards = this.draw(count);
     const chosen = cards.find(success) || cards[0];
     this.toDiscard(...cards);
     const ok = !!chosen && success(chosen);
@@ -542,7 +867,7 @@ class Game {
     const st = this.stats[pi];
     const chance = this.fullDeck.filter(success).length / this.fullDeck.length;
     st.checks++; if (ok) st.checksOk++;
-    st.checkExpected += luckyDuke ? 1 - (1 - chance) ** 2 : chance;
+    st.checkExpected += 1 - (1 - chance) ** count;
     this.addLog(`${p.name} rút kiểm tra (${label}): ${cards.map(cardStr).join(', ')} → ${ok ? 'thành công' : 'thất bại'}.`);
     this.checkSeq = (this.checkSeq || 0) + 1;
     this.lastCheck = { seq: this.checkSeq, player: pi, kind: label, cards, chosen: chosen ? chosen.id : null, ok };
@@ -558,8 +883,13 @@ class Game {
     if (this.winner) return;
     this.turnNumber = (this.turnNumber || 0) + 1;
     const pi = this.turn, p = this.players[pi];
-    // Vòng = từ lượt Sheriff tới trước lượt Sheriff kế tiếp (ván luôn mở bằng Sheriff; Sheriff chết là hết ván)
-    if (p.role === 'Sheriff') this.roundNumber = (this.roundNumber || 0) + 1;
+    if (this.goldRush) {
+      if (this.turnNumber === 1) this.fillGoldShop();
+      this.goldUses = {};
+      this.goldDrawComplete = false;
+    }
+    // Mỗi lượt thường của Sheriff mở một vòng mới. Lượt thêm vẫn thuộc vòng hiện tại.
+    if (p.role === 'Sheriff' && !this.isExtraTurn) this.roundNumber = (this.roundNumber || 0) + 1;
     this.stats[pi].ownTurns++;
     if (p.hp <= 2) this.stats[pi].lowTurns++;
     p.coolingGreen.clear();
@@ -665,6 +995,7 @@ class Game {
 
   turnStartDamage(pi, amount, checkSnake, hitSound = null) {
     const taken = this.stats[pi].taken;
+    // Dynamite và Rattlesnake gây sát thương từ bàn, không có người gây đòn để nhận vàng.
     this.resolveDamage(pi, amount, null, null, () => {
       if (hitSound && this.stats[pi].taken > taken) this.recordSound(hitSound);
       this.queue.push({ run: () => {
@@ -677,6 +1008,17 @@ class Game {
 
   normalDraw(p) {
     const skill = this.ability(p);
+    if (skill === 'Dutch Will') {
+      const cards = this.draw(2);
+      if (cards.length === 2) {
+        this.pending = { type: 'goldDutch', player: this.turn, cards };
+        return;
+      }
+      p.hand.push(...cards);
+      this.recordTransfer(p, cards);
+      this.phase = 'play';
+      return;
+    }
     const n = skill === 'Bill Noface' ? 1 + p.maxHp - p.hp : skill === 'Pixie Pete' ? 3
       : skill === 'Tuco Franziskaner' && !p.eq.some((c) => this.isBlue(c)) ? 4 : 2;
     const cards = this.draw(n);
@@ -696,6 +1038,11 @@ class Game {
 
   nextTurn() {
     const player = this.players[this.turn];
+    const extraTurn = !!this.goldRush && player.alive && this.phase === 'play' &&
+      (this.goldExtraTurn || (!player.ghost && this.ability(player) === 'Don Bell' && !this.isExtraTurn &&
+      this.check(player, (card) => card.suit === 'H', 'Don Bell')));
+    this.isExtraTurn = extraTurn;
+    this.goldExtraTurn = false;
     if (player.ghost) {
       const gear = player.eq.filter((card) => card.name !== 'Ghost');
       const dropped = [...player.hand, ...gear];
@@ -705,24 +1052,49 @@ class Game {
       player.eq = player.eq.filter((card) => card.name === 'Ghost');
       player.coolingGreen.clear();
       player.jailed = 0;
+      this.dropGoldCards(player);
     }
     this.pending = null;
     this.queue = [];
     if (this.winner) return;
-    this.turn = this.nextAlive(this.turn);
+    if (!extraTurn) this.turn = this.nextAlive(this.turn);
     this.startTurn();
   }
 
   // ---------- máu, chết, thắng ----------
-  damage(ti, amount, src, response = null) {
+  damage(ti, amount, src, response = null, done) {
     const t = this.players[ti];
-    if (!t.alive || t.ghost || amount <= 0) return;
+    if (!t.alive || t.ghost || amount <= 0) {
+      done?.(0);
+      return 0;
+    }
     const lost = Math.min(amount, Math.max(t.hp, 0));
+    const shooter = this.players[src];
+    if (this.goldRush) {
+      // Mỗi điểm máu mất từ mọi hiệu ứng có nguồn, kể cả các đòn ngoài giới hạn Bang!.
+      if (shooter && src !== ti) shooter.gold += lost;
+      if (this.ability(t) === 'Simeon Picos') t.gold += lost;
+      const survivedPoints = Math.max(0, Math.min(lost, t.hp - 1));
+      if (this.hasGoldEquipment(t, 'Lucky Charm')) t.gold += survivedPoints;
+      if (this.hasGoldEquipment(t, 'Boots')) this.give(t, survivedPoints);
+    }
     this.recordDamage(ti, lost, src);
     t.hp -= amount;
     if (lost > 0) this.recordCombatEffect({ type: 'damage', player: ti, amount: lost });
     this.addLog(`${t.name} mất ${amount} máu (còn ${Math.max(t.hp, 0)}).`);
-    if (t.hp <= 0) this.trySave(t, response);
+    const finish = () => {
+      if (t.hp <= 0 && !t.forfeited) this.trySave(t, response);
+      this.finishDamage(ti, amount, src, response, lost);
+      done?.(lost);
+    };
+    if (t.hp <= 0 && this.goldOpeningRound() && t.gold > 0 && !t.forfeited) {
+      this.pending = { type: 'goldSave', player: ti, finish };
+    } else finish();
+    return lost;
+  }
+
+  finishDamage(ti, amount, src, response, lost) {
+    const t = this.players[ti], shooter = this.players[src];
     if (response?.aim && (lost === 2 || t.hp <= 0)) {
       const voice = FEMALE_CHARACTERS.has(this.players[src]?.char) ? 'female' : 'male';
       this.recordSound(AIM_SOUNDS[voice]);
@@ -736,20 +1108,19 @@ class Game {
         }
       }
     }
-    const shooter = this.players[src];
     if (lost > 0 && response?.trueBang && response.countsTowardBangLimit && shooter?.alive &&
         this.equipmentActive(t) && this.hasEq(t, 'Bounty') &&
         this.give(shooter, 1)) {
       this.recordSound(EFFECT_SOUNDS.bountyEarned);
       this.addLog(`${shooter.name} rút 1 lá nhờ Bounty trước mặt ${t.name}.`);
     }
-    if (t.hp <= 0) return this.kill(ti, src);
+    if (t.hp <= 0) this.kill(ti, src);
   }
 
   trySave(t, response) {
     while (t.hp <= 0) {
       const beer = t.hand.find((c) => c.name === 'Beer');
-      if (beer && this.alive().length > 2) {
+      if (beer && this.beerHealingAllowed()) {
         t.hand.splice(t.hand.indexOf(beer), 1);
         this.toDiscard(beer);
         const heal = Math.min(t.maxHp - t.hp, this.beerHealing(t));
@@ -763,6 +1134,11 @@ class Game {
         this.toDiscard(...t.hand.splice(0, 2));
         t.hp++;
         this.addLog(`${t.name} bỏ 2 lá để hồi 1 máu (Sid Ketchum).`);
+      } else if (this.hasGoldEquipment(t, 'Rucksack') && t.gold >= 2) {
+        t.gold -= 2;
+        t.hp++;
+        this.stats[this.idx(t.name)].healed++;
+        this.addLog(`${t.name} dùng Rucksack để sống sót.`);
       } else break;
     }
   }
@@ -799,6 +1175,13 @@ class Game {
       return false;
     });
     const pend = this.pending;
+    if (pend?.type === 'goldSave' && pend.player === pi) {
+      const inFlight = [...this.queue];
+      this.respond(pi, this.players[pi], pend, { type: 'take' });
+      if (this.winner) for (const q of inFlight) this.toDiscard(...(q.cards || []));
+      else this.afterAction();
+      return;
+    }
     if (pend?.type === 'store') {
       pend.order = pend.order.filter((i) => i !== pi);
       if (!pend.order.length) {
@@ -809,6 +1192,7 @@ class Game {
       this.resolveSaved(pi, this.players[pi], pend, { type: 'take' });
       if (this.winner) return;
     } else if (cancel(pend)) {
+      if (pend.type === 'goldChoice') this.goldRush.discard.push(pend.card);
       this.toDiscard(...(pend.cards || []));
       this.nextPending();
     }
@@ -823,6 +1207,7 @@ class Game {
   kill(ti, src) {
     const t = this.players[ti];
     if (t.ghost) return this.dismissGhost(t);
+    const wanted = t.wanted && this.equipmentActive(t);
     if (src != null && src !== ti) {
       const st = this.stats[src];
       st.kills++;
@@ -834,10 +1219,15 @@ class Game {
     t.hp = 0;
     this.addLog(`☠️ ${t.name} đã chết! Vai trò: ${t.role} (${ROLE_INFO[t.role].vi}).`);
     this.dropEliminatedCards(t);
+    const k = this.players[src];
+    if (wanted && k?.alive && k !== t) {
+      k.gold++;
+      this.give(k, 2);
+      this.addLog(`${k.name} nhận 2 lá và 1 vàng nhờ Wanted.`);
+    }
 
     const won = this.checkWin();
     const sounds = ['playereliminated'];
-    const k = this.players[src];
     if ((k?.role === 'Sheriff' && t.role === 'Deputy') || (k?.role === 'Deputy' && t.role === 'Sheriff')) {
       sounds.push(TEAMKILLER_SOUND);
     }
@@ -851,6 +1241,7 @@ class Game {
       if (t.role === 'Deputy' && k.role === 'Sheriff') {
         this.toDiscard(...k.hand, ...k.eq);
         k.hand = []; k.eq = [];
+        this.dropGoldCards(k);
         this.addLog(`Sheriff ${k.name} lỡ tay giết Phó cảnh sát, phải bỏ toàn bộ bài!`);
       }
     }
@@ -862,6 +1253,7 @@ class Game {
   }
 
   dropEliminatedCards(t) {
+    this.dropGoldCards(t);
     const ti = this.idx(t.name);
     const looters = this.players.map((_, n) => this.players[(ti + 1 + n) % this.players.length])
       .filter((p) => p.alive && this.ability(p) === 'Vulture Sam');
@@ -886,12 +1278,16 @@ class Game {
     }
   }
 
-  dismissGhost(p) {
+  clearGhostState(p) {
     p.ghost = false;
     p.alive = false;
-    this.dropEliminatedCards(p);
     p.coolingGreen.clear();
     p.jailed = 0;
+  }
+
+  dismissGhost(p) {
+    this.clearGhostState(p);
+    this.dropEliminatedCards(p);
     this.addLog(`👻 ${p.name} rời bàn khi mất lá Ghost.`);
     if (this.checkWin()) {
       this.players.forEach((player, i) => this.recordSound(this.isWinner(player) ? 'victory' : 'defeat', i));
@@ -900,15 +1296,20 @@ class Game {
   }
 
   checkWin() {
-    const al = this.alive().map((i) => this.players[i]);
-    const sheriffAlive = al.some((p) => p.role === 'Sheriff');
-    if (!sheriffAlive) {
-      const survivors = al.filter((p) => !p.ghost);
+    const survivors = this.living().map((i) => this.players[i]);
+    if (!survivors.some((p) => p.role === 'Sheriff')) {
       this.winner = survivors.length === 1 && survivors[0].role === 'Renegade' ? 'Renegade' : 'Outlaw';
-    } else if (!al.some((p) => p.role === 'Outlaw' || p.role === 'Renegade')) {
+    } else if (!survivors.some((p) => p.role === 'Outlaw' || p.role === 'Renegade')) {
       this.winner = 'Sheriff';
+      const ghosts = this.players.filter((p) => p.ghost);
+      for (const p of ghosts) this.clearGhostState(p);
+      for (const p of ghosts) {
+        this.dropEliminatedCards(p);
+        this.addLog(`👻 ${p.name} rời bàn khi phe Sheriff chiến thắng.`);
+      }
     }
     if (this.winner) {
+      if (this.pending?.type === 'goldChoice') this.goldRush.discard.push(this.pending.card);
       this.pending = null; this.queue = []; this.phase = 'over';
       this.endedAt = Date.now();
       const msg = { Sheriff: 'Phe Sheriff (Sheriff + Deputy) chiến thắng!', Outlaw: 'Phe Outlaw chiến thắng!', Renegade: 'Renegade chiến thắng!' };
@@ -929,6 +1330,17 @@ class Game {
     const now = Date.now();
     this.mass = { seq: this.massSeq, by, card, targets: players.map((i) => ({ i, res: null })), t: now, t0: now };
     return this.mass;
+  }
+
+  openStore(by, order, card) {
+    if (!order.length) return;
+    const cards = this.draw(order.length);
+    if (!cards.length) return;
+    this.pending = { type: 'store', player: order[0], order, cards };
+    const t = Date.now();
+    this.storeSeq = (this.storeSeq || 0) + 1;
+    this.store = { seq: this.storeSeq, by, card, order: [...order], revealed: [...cards], picks: [], t, t0: t };
+    this.addLog(`🏪 ${this.players[by].name} mở General Store.`);
   }
 
   // Chỉ ghi các lựa chọn mà cả bàn được phép thấy.
@@ -970,6 +1382,11 @@ class Game {
   }
 
   offerLemonade(beerUser) {
+    if (this.goldRush) {
+      for (const p of this.players) {
+        if (p.alive && this.ability(p) === 'Madam Yto') this.give(p, 1);
+      }
+    }
     for (const i of this.alive()) {
       const p = this.players[i];
       if (p !== beerUser && this.ability(p) === 'Lemonade Jim' && this.canHeal(p) && p.hand.length) {
@@ -984,6 +1401,7 @@ class Game {
       if (this.players[actor].alive && this.players[target].alive) apply();
       else skip?.();
     } });
+    this.recordSound(PLAY_SOUNDS.Pepperbox);
     this.startShot(target, actor);
   }
 
@@ -1044,19 +1462,20 @@ class Game {
       return;
     }
     const target = this.players[save.target];
-    this.damage(save.target, save.amount, save.source, save.response);
-    for (const { i, from } of save.saves) {
-      const player = this.players[i];
-      const duel = ['bang', 'duel'].includes(save.response?.type);
-      if (target.alive) this.addLog(`${player.name} vừa cứu ${target.name} khỏi ${duel ? 'một pha đấu súng' : 'mất 1 máu'}!`);
-      else this.addLog(`${player.name} đã chặn 1 sát thương cho ${target.name}.`);
-      if (!target.alive || !player.alive || this.winner) continue;
-      if (from === 'hand') {
-        this.stealRandom(target, player);
-        this.stealRandom(target, player);
-      } else this.give(player, 2);
-    }
-    save.done(save.amount);
+    this.damage(save.target, save.amount, save.source, save.response, (lost) => {
+      for (const { i, from } of save.saves) {
+        const player = this.players[i];
+        const duel = ['bang', 'duel'].includes(save.response?.type);
+        if (target.alive) this.addLog(`${player.name} vừa cứu ${target.name} khỏi ${duel ? 'một pha đấu súng' : 'mất 1 máu'}!`);
+        else this.addLog(`${player.name} đã chặn 1 sát thương cho ${target.name}.`);
+        if (!target.alive || !player.alive || this.winner) continue;
+        if (from === 'hand') {
+          this.stealRandom(target, player);
+          this.stealRandom(target, player);
+        } else this.give(player, 2);
+      }
+      save.done(lost);
+    });
   }
 
   resolveSaved(pi, p, pend, a) {
@@ -1101,8 +1520,13 @@ class Game {
   }
 
   afterAction() {
+    const current = this.players[this.turn];
+    if (this.goldRush && !this.goldDrawComplete && this.phase === 'play' && !this.pending && current.alive && !this.winner) {
+      this.goldDrawComplete = true;
+      if (this.hasGoldEquipment(current, 'Pickaxe')) this.give(current, 1);
+    }
     for (const p of this.players) {
-      if (p.alive && (!p.ghost || p === this.players[this.turn]) && this.ability(p) === 'Suzy Lafayette' && p.hand.length === 0 && !this.winner) {
+      if (p.alive && (p.ghost ? p === current : p.hp > 0) && this.ability(p) === 'Suzy Lafayette' && p.hand.length === 0 && !this.winner) {
         this.give(p, 1);
         this.addLog(`${p.name} hết bài, rút 1 lá (Suzy Lafayette).`);
       }
@@ -1123,7 +1547,7 @@ class Game {
     if (skill === 'Doc Holyday' && this.skillUses < 1 && p.hand.length >= 2) return skill;
     if (skill === 'José Delgado' && this.skillUses < 2 && p.hand.some((card) => this.isBlue(card))) return skill;
     if (skill === 'Black Flower' && this.skillUses === 0 && p.hand.some((c) => c.suit === 'C')) return skill;
-    if (skill === 'Der Spot-Burst Ringer' && this.skillUses === 0 && p.hand.some((c) => c.name === 'Bang')) return skill;
+    if (skill === 'Der Spot-Burst Ringer' && this.skillUses === 0 && this.canPlayBang(p) && p.hand.some((c) => c.name === 'Bang')) return skill;
     return null;
   }
 
@@ -1153,6 +1577,8 @@ class Game {
     for (const card of cards) this.recordPlay(pi, card, 'discard');
     this.skillUses++;
     if (skill === 'Der Spot-Burst Ringer') {
+      this.bangsPlayed++;
+      this.stats[pi].bangs++;
       this.recordSound(PLAY_SOUNDS.Gatling);
       this.addLog(`${p.name} dùng Bang! như Gatling (${skill}).`);
       this.queue = this.living().filter((i) => i !== pi && !this.ignoredCard(this.players[i], cards[0]))
@@ -1195,6 +1621,7 @@ class Game {
     if (!p.alive) fail('Bạn đã chết.');
 
     if (this.phase === 'character') {
+      if (a.type === 'rerollCharacter' && this.goldRush) return this.rerollCharacter(pi, a.character);
       if (a.type !== 'chooseCharacter') fail('Đang chờ chọn nhân vật.');
       this.chooseCharacter(pi, a.character);
       return;
@@ -1202,6 +1629,7 @@ class Game {
 
     if (a.type === 'sid') {
       if (this.ability(p) !== 'Sid Ketchum') fail('Chỉ người có kỹ năng Sid Ketchum mới dùng được.');
+      if (this.pending?.type === 'goldSave' && this.pending.player === pi) fail('Hãy chọn có dùng vàng để sống sót không.');
       if (!this.canHeal(p)) fail('Bạn không thể hồi máu lúc này.');
       const ids = a.cardIds || [];
       if (ids.length !== 2 || ids[0] === ids[1]) fail('Chọn đúng 2 lá.');
@@ -1231,7 +1659,13 @@ class Game {
     if (this.turn !== pi) fail('Chưa đến lượt của bạn.');
     if (this.phase !== 'play') fail('Không thể làm việc này lúc này.');
 
-    if (a.type === 'skill') {
+    if (this.goldRush && a.type === 'buyGold') {
+      this.buyGoldCard(pi, a);
+    } else if (this.goldRush && a.type === 'buyPlayerGoldEquipment') {
+      this.buyPlayerGoldEquipment(pi, a);
+    } else if (this.goldRush && a.type === 'goldSkill') {
+      this.useGoldSkill(pi, a);
+    } else if (a.type === 'skill') {
       this.useSkill(pi, p, a);
     } else if (a.type === 'play' || a.type === 'activate') {
       const played = (a.type === 'activate' ? p.eq : p.hand).find((c) => c.id === a.cardId);
@@ -1290,6 +1724,9 @@ class Game {
         action = { type: 'copyAbility', target: this.players[choices[Math.floor(this.rng() * choices.length)]]?.name };
       }
       if (pend.type === 'kit') action = { type: 'kit', cardIds: pend.cards.slice(0, 2).map((c) => c.id) };
+      if (pend.type === 'goldDutch') action = { type: 'goldDutch', cardId: pend.cards[0].id };
+      if (pend.type === 'goldChoice') action = { type: 'goldChoice', option: this.goldOptions(pend.player, pend.card)[0]?.id };
+      if (pend.type === 'goldExtraDiscard') action = { type: 'goldExtraDiscard', cardIds: p.hand.slice(this.handLimit(p)).map((c) => c.id) };
       if (pend.type === 'store') action = { type: 'pick', cardId: pend.cards[0].id };
       if (pend.type === 'poker') action = { type: 'poker', cardIds: [] };
       if (pend.type === 'valleyDiscard' && pend.name !== 'Bandidos') {
@@ -1317,6 +1754,17 @@ class Game {
     }
     switch (pend.type) {
       case 'saved': return this.resolveSaved(pi, p, pend, a);
+      case 'goldSave': {
+        if (a.type === 'goldSave') {
+          if (!this.goldOpeningRound() || p.gold <= 0 || p.hp > 0) fail('Không thể dùng vàng để sống sót lúc này.');
+          this.addLog(`${p.name} dùng hết ${p.gold} vàng để sống sót với 1 máu.`);
+          p.gold = 0;
+          p.hp = 1;
+          this.stats[pi].healed++;
+        } else if (a.type !== 'take') fail('Hãy chọn dùng vàng hoặc bỏ qua.');
+        this.pending = null;
+        return pend.finish();
+      }
       case 'lemonade': {
         if (a.type !== 'take') {
           const card = p.hand.find((c) => c.id === a.cardId);
@@ -1448,10 +1896,48 @@ class Game {
           });
         } else {
           this.normalDraw(p);
-          if (this.pending?.type === 'blackJack') return;
+          if (['blackJack', 'goldDutch'].includes(this.pending?.type)) return;
         }
         this.pending = null;
         this.phase = 'play';
+        return;
+      }
+      case 'goldDutch': {
+        const discarded = pend.cards.find((card) => card.id === a.cardId);
+        if (a.type !== 'goldDutch' || !discarded) fail('Chọn một trong hai lá để bỏ.');
+        const kept = pend.cards.find((card) => card !== discarded);
+        this.toDiscard(discarded);
+        this.recordPlay(pi, discarded, 'discard');
+        p.hand.push(kept);
+        this.recordTransfer(p, [kept]);
+        p.gold++;
+        this.phase = 'play';
+        this.pending = null;
+        return;
+      }
+      case 'goldChoice': {
+        const options = this.goldOptions(pi, pend.card);
+        const option = options.find((x) => x.id === a.option);
+        if (a.type !== 'goldChoice' || (!option && options.length)) fail('Hãy chọn hiệu ứng của lá Gold Rush.');
+        this.pending = null;
+        if (option) this.applyGoldCard(pi, pend.card, option);
+        else this.goldRush.discard.push(pend.card);
+        return;
+      }
+      case 'goldExtraDiscard': {
+        const required = Math.max(0, p.hand.length - this.handLimit(p));
+        const ids = a.cardIds;
+        if (a.type !== 'goldExtraDiscard' || !Array.isArray(ids) || ids.length !== required ||
+            new Set(ids).size !== ids.length || !ids.every((id) => p.hand.some((card) => card.id === id))) {
+          fail(`Chọn đúng ${required} lá trên tay để bỏ.`);
+        }
+        for (const id of ids) {
+          const card = this.takeFromHand(p, id);
+          this.toDiscard(card);
+          this.recordPlay(pi, card, 'discard');
+        }
+        this.goldExtraTurn = true;
+        this.nextTurn();
         return;
       }
       case 'kit': {
@@ -1558,6 +2044,8 @@ class Game {
       if (!bang || (!this.bangCard(p, bang) && !this.canPlayAnyCardAsBang(p))) fail('Chọn một lá Bang! dùng kèm Aim.');
       name = 'Bang';
     } else if (this.bangCard(p, card)) name = 'Bang';
+    const restriction = this.openingCardRestriction(p, name);
+    if (restriction) fail(restriction);
     const info = CARD_INFO[name];
     if (activate) {
       if (info.type !== 'green' || !info.activate) fail('Lá này không dùng được trong lượt.');
@@ -1597,7 +2085,7 @@ class Game {
       case 'Bang':
       case 'attack': {
         const regularBang = name === 'Bang';
-        if (regularBang && this.bangsPlayed >= 1 && !this.unlimitedBang(p)) fail('Mỗi lượt chỉ được dùng 1 Bang!.');
+        if (regularBang && !this.canPlayBang(p)) fail('Mỗi lượt chỉ được dùng 1 Bang!.');
         const range = regularBang || info.maxDistance === 'weapon' ? this.range(p) : (info.maxDistance ?? Infinity);
         const [ti, t] = needTarget((ti) => { if (this.distance(pi, ti) > range) fail('Mục tiêu ngoài tầm bắn.'); });
         use(); this.toDiscard(card);
@@ -1622,7 +2110,7 @@ class Game {
         return;
       }
       case 'Fanning': {
-        if (this.bangsPlayed && !this.unlimitedBang(p)) fail('Mỗi lượt chỉ được dùng 1 Bang!.');
+        if (!this.canPlayBang(p)) fail('Mỗi lượt chỉ được dùng 1 Bang!.');
         const [ti] = needTarget((i) => { if (this.distance(pi, i) > this.range(p)) fail('Mục tiêu ngoài tầm bắn.'); });
         const choices = this.fanningTargets(pi, ti);
         const second = this.idx(a.secondTarget);
@@ -1642,7 +2130,15 @@ class Game {
       case 'Beer':
       case 'healOther':
       case 'heal': {
-        if (name === 'Beer' && this.alive().length <= 2) fail('Beer vô dụng khi chỉ còn 2 người.');
+        if (name === 'Beer' && a.forGold === true && this.goldRush) {
+          use(); this.toDiscard(card);
+          p.gold++;
+          this.addLog(`${p.name} đổi Beer lấy 1 vàng.`);
+          this.offerLemonade(p);
+          this.nextPending();
+          return;
+        }
+        if (name === 'Beer' && !this.beerHealingAllowed()) fail('Beer chỉ hồi máu khi còn ít nhất 3 người sống (không tính Ghost).');
         const [ti, target] = info.effect === 'healOther' ? needTarget() : [pi, p];
         if (!this.canHeal(target)) fail('Mục tiêu không thể hồi máu lúc này.');
         const heal = Math.min(target.maxHp - target.hp, name === 'Beer' ? this.beerHealing(p) : info.heal);
@@ -1674,13 +2170,7 @@ class Game {
       }
       case 'General Store': {
         use(); this.toDiscard(card);
-        const order = groupOrder();
-        this.pending = { type: 'store', player: order[0], order, cards: this.draw(order.length) };
-        // Lịch sử chọn (công khai) cho pop-up General Store
-        this.storeSeq = (this.storeSeq || 0) + 1;
-        this.store = { seq: this.storeSeq, by: pi, card, order: [...order], revealed: [...this.pending.cards], picks: [], t: Date.now(), t0: Date.now() };
-        this.addLog(`🏪 ${p.name} mở General Store.`);
-        return;
+        return this.openStore(pi, groupOrder(), card);
       }
       case 'Panic':
       case 'take':
@@ -2045,7 +2535,14 @@ class Game {
     if (pend) {
       const privateReaction = ['avoid', 'saved'].includes(pend.type) && pend.player !== me;
       pending = { type: pend.type, player: privateReaction ? null : pend.player };
-      if (pend.type === 'character' && pend.player === me) pending.options = [...pend.options];
+      if (pend.type === 'character' && pend.player === me) {
+        pending.options = [...pend.options];
+        if (this.goldRush) {
+          pending.goldCharacters = pending.options.filter((name) => GOLD_RUSH.characters.includes(name));
+          pending.rerollable = pending.options.filter((name) => this.characterRerollOptions(pend, name).length);
+          pending.goldBonuses = Object.fromEntries(pending.options.map((name) => [name, startingGoldBonus(name)]));
+        }
+      }
       if (pend.type === 'bang') Object.assign(pending, { source: pend.source, need: pend.need, got: pend.got, barrels: pend.barrels, amount: pend.amount ?? 1 });
       if (pend.type === 'bang' && pend.player === me) pending.responseCardIds = this.dodgeCards(this.players[me]).map((c) => c.id);
       if (['indians', 'duel'].includes(pend.type) && pend.player === me) {
@@ -2068,6 +2565,12 @@ class Game {
         if (pend.remaining !== undefined) pending.remaining = pend.remaining;
       }
       if (pend.type === 'kit') pending.cards = pend.player === me ? pend.cards : pend.cards.map(() => null);
+      if (pend.type === 'goldDutch' && pend.player === me) pending.cards = [...pend.cards];
+      if (pend.type === 'goldChoice') {
+        pending.card = pend.card;
+        if (pend.player === me) pending.options = this.goldOptions(me, pend.card);
+      }
+      if (pend.type === 'goldExtraDiscard' && pend.player === me) pending.count = Math.max(0, this.players[me].hand.length - this.handLimit(this.players[me]));
       if (['kit', 'blackJack'].includes(pend.type)) pending.stage = pend.stage;
       if (pend.type === 'blackJack') Object.assign(pending, { card: pend.card, red: pend.red });
       if (pend.type === 'check') {
@@ -2077,10 +2580,12 @@ class Game {
       const attack = pend.type === 'check' ? pend.resume : pend;
       if (attack?.type === 'bang' && attack.mass == null && !attack.area) pending.directAttack = true;
     }
+    const goldTurn = this.goldRush && !this.winner && !pend && this.phase === 'play' && meAlive && this.turn === me;
     return {
       players: this.players.map((p, i) => ({
-        name: p.name, char: p.char, ability: this.ability(p), hp: p.hp, maxHp: p.maxHp, alive: p.alive,
+        name: p.name, char: p.char, ability: this.ability(p), hp: Math.max(0, p.hp), maxHp: p.maxHp, alive: p.alive,
         ghost: !!p.ghost, revivable: !p.alive && !p.forfeited,
+        ...(this.goldRush ? { gold: p.gold, goldEquipment: p.goldEquipment, wanted: p.wanted } : {}),
         handCount: p.hand.length,
         eq: p.eq.map((c) => {
           const disabled = !this.equipmentActive(p);
@@ -2097,6 +2602,16 @@ class Game {
         handLimit: this.handLimit(this.players[me]),
         activeSkill: !this.winner && me === this.turn && !pend && this.phase === 'play' ? this.activeSkill(this.players[me]) : null,
         lemat: me === this.turn && this.hasLeMat(this.players[me]),
+        ...(this.goldOpeningRound() ? { openingRestrictions: Object.fromEntries(Object.keys(OPENING_GOLD_RESTRICTIONS)
+          .filter((name) => this.openingCardRestriction(this.players[me], name)).map((name) => [name, OPENING_GOLD_RESTRICTIONS[name]])) } : {}),
+        ...(goldTurn ? {
+          goldBuys: this.goldRush.shop.map((card) => ({
+            id: card.id, options: this.goldOptions(me, card),
+            discount: this.ability(this.players[me]) === 'Pretty Luzena' && !this.goldUses.luzena,
+          })),
+          goldEquipmentOffers: this.goldEquipmentOffers(this.players[me]),
+          goldSkills: this.goldSkillOptions(me),
+        } : {}),
         fanningTargets: meAlive && me === this.turn && this.players[me].hand.some((c) => c.name === 'Fanning')
           ? this.alive().filter((i) => i !== me).map((i) => [this.players[i].name, this.fanningTargets(me, i).map((j) => this.players[j].name)]) : [],
       } : null,
@@ -2104,6 +2619,7 @@ class Game {
       deckCount: this.deck.length, discardTop: this.discard[this.discard.length - 1] || null,
       discardRecent: this.discard.slice(-3), // [cũ nhất, ..., trên cùng]
       pending, log: this.log.slice(-60), winner: this.winner,
+      ...(this.goldRush ? { goldRush: { shop: [...this.goldRush.shop], deckCount: this.goldRush.deck.length } } : {}),
       summary: this.winner ? this.summary() : null, // thống kê + danh hiệu, chỉ có khi ván đã xong
       store: this.store ? { ...this.store, order: [...this.store.order], revealed: [...this.store.revealed], picks: this.store.picks.map((x) => ({ ...x })) } : null, // General Store gần nhất cho pop-up
       mass: this.mass ? { ...this.mass, targets: this.mass.targets.map((t) => ({ ...t })) } : null, // lá đánh chung gần nhất + kết quả từng người (công khai) cho pop-up
@@ -2121,6 +2637,7 @@ class Game {
   }
 }
 
-module.exports = { Game, GameError, CARD_INFO, CHAR_INFO, ROLE_INFO, SUIT_SYMBOL, RULES_PREVIEW, SOUND_FILES,
+module.exports = { Game, GameError, CARD_INFO, CHAR_INFO, ROLE_INFO, ROLE_SETS, SUIT_SYMBOL, RULES_PREVIEW, SOUND_FILES,
   greenCardCount: DODGE_CITY.greenCount, dodgeCityCardCount: DODGE_CITY.cards.length, dodgeCityRevision: DODGE_CITY.revision,
-  valleyOfShadowCardCount: VALLEY.cards.length, valleyOfShadowRevision: VALLEY.revision };
+  valleyOfShadowCardCount: VALLEY.cards.length, valleyOfShadowRevision: VALLEY.revision,
+  goldRushCardCount: GOLD_RUSH.cards.length, goldRushRevision: GOLD_RUSH.revision };

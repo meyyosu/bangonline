@@ -102,7 +102,7 @@ function strength(g, i, cardInfo = CARD_INFO) {
     return v;
   };
   const missed = () => CARD.missedSeq[Math.min(misses++, CARD.missedSeq.length - 1)] * Math.max(CARD.missedMinThreat, threat);
-  const heal = (beer) => (p.hp >= p.maxHp || (beer && alive.length <= 2) ? 0 : p.hp === 1 ? CARD.beerLastHp : CARD.beer);
+  const heal = () => (p.hp >= p.maxHp ? 0 : p.hp === 1 ? CARD.beerLastHp : CARD.beer);
   const draw = (n) => n * CARD.drawCard;
 
   const units = (c) => {
@@ -112,7 +112,7 @@ function strength(g, i, cardInfo = CARD_INFO) {
       switch (info.effect) {
         case 'dodge': return missed() + extra;
         case 'attack': return bang(info.maxDistance === 1 ? 1 : info.maxDistance === 'weapon' ? 'weapon' : 'any', false) + extra;
-        case 'heal': return heal(false);
+        case 'heal': return heal();
         case 'take': return CARD.panic;
         case 'discard': return CARD.catBalou;
         case 'attackAll': return CARD.gatlingPerNet * net;
@@ -123,7 +123,7 @@ function strength(g, i, cardInfo = CARD_INFO) {
     switch (c.name) {
       case 'Bang': return bang();
       case 'Missed': return missed();
-      case 'Beer': return heal(true);
+      case 'Beer': return g.beerHealingAllowed() ? heal() : 0;
       case 'Saloon': return Math.max(0, CARD.saloon + CARD.saloonPerHurt * (hurt([i, ...allies]) - hurt(enemies)));
       case 'Stagecoach': return draw(2);
       case 'Wells Fargo': return draw(3);
