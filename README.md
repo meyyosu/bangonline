@@ -100,7 +100,9 @@ Repo có sẵn [`render.yaml`](render.yaml) để chạy cả giao diện và se
 
 Nếu tạo bằng **New → Web Service**, dùng cùng repo, runtime **Node**, build command `node --check server.js`, start command `node server.js`, health check `/api/health`, gói **Free** và biến `NODE_VERSION=22`, `BANG_RULES_PREVIEW=0`. Server tự đọc `PORT` do Render cấp; không đặt cổng thủ công.
 
-**Giới hạn lưu dữ liệu:** Render Free dùng ổ đĩa tạm. Tài khoản và phiên đăng nhập mới tạo trong `data/users.json` và `data/sessions.json` mất khi dịch vụ ngủ, restart hoặc deploy lại; dữ liệu tài khoản trên máy nhà không tự chuyển lên. Phòng/ván đang chơi cũng mất khi server restart vì lưu trong RAM. Muốn giữ tài khoản lâu dài cần bổ sung database bên ngoài hoặc dùng hosting có ổ đĩa lưu bền.
+**Khi chưa cấu hình Neon:** Render Free dùng ổ đĩa tạm. Tài khoản và phiên đăng nhập mới tạo trong `data/users.json` và `data/sessions.json` mất khi dịch vụ ngủ, restart hoặc deploy lại; dữ liệu tài khoản trên máy nhà không tự chuyển lên. Phòng/ván đang chơi cũng mất khi server restart vì lưu trong RAM.
+
+**Giữ tài khoản miễn phí bằng Neon:** game hỗ trợ biến môi trường `DATABASE_URL` để lưu tài khoản và phiên đăng nhập trong Neon PostgreSQL thay cho file. Game tự tạo bảng; không cần cài thư viện. Xem [hướng dẫn thiết lập Neon + Render](docs/neon-setup.md). Khi `/api/health` trả `authStorage: "neon"`, tài khoản và phiên đăng nhập tồn tại qua restart/deploy; phòng chơi vẫn mất. Tài khoản trong file cũ không tự chuyển sang Neon.
 
 Gói Free ngủ sau 15 phút không có lưu lượng vào; lần mở tiếp theo có thể chờ khoảng một phút. Render cũng có thể khởi động lại dịch vụ miễn phí. Xem [giới hạn Render Free](https://render.com/docs/free).
 
@@ -119,7 +121,7 @@ Cách chơi: mỗi người tự đăng ký tài khoản → chủ phòng bấm 
 - Biểu tượng loa ở góc trên bên phải mở thanh âm lượng. Mức 0 tắt tiếng. Trình duyệt nhớ mức đã chọn và bắt đầu phát sau khi bạn tương tác với trang. Server lấy âm thanh MP3 và WAV từ `data/sounds`. Các hiệu ứng có nhiều bản thu chọn ngẫu nhiên mỗi lần phát.
 
 - Rút bài đầu lượt bằng cách bấm chồng bài. Sau 5 giây không rút, server tự rút từ bộ bài kể cả khi tắt timer lượt hoặc mất kết nối; riêng Jesse Jones/Pedro Ramirez có 20 giây. Jesse bấm trực tiếp người chơi có bài đang sáng; Pedro bấm trực tiếp bài bỏ để dùng kỹ năng, không cần menu. Kit Carlson xem 3 lá giữa bàn và có 20 giây chọn 2 lá về tay, lá còn lại bay về bộ bài; người khác chỉ thấy 3 lá úp. Black Jack lật công khai lá thứ hai giữa bàn trong 3 giây rồi thu về tay; nếu là Cơ/Rô sẽ rút thêm 1 lá với animation. Timer lượt bắt đầu sau khi hoàn tất bước rút/chọn/lật bài. Animation thể hiện đúng nguồn và đích; bài bí mật chỉ hiện mặt cho người nhận.
-- Đăng ký/đăng nhập (mật khẩu được băm bằng scrypt, lưu trong `data/users.json`)
+- Đăng ký/đăng nhập (mật khẩu được băm bằng scrypt, lưu trong Neon khi có `DATABASE_URL`, hoặc `data/users.json` khi chạy bằng file)
 - Sảnh xem các phòng đang mở; vào phòng bằng mã hoặc link; chủ phòng có thể mời người khác ra
 - Cài đặt tại lúc tạo phòng hoặc trong phòng chờ: chủ phòng đặt, đổi, xóa mật khẩu; người vào bằng mã/link cũng phải nhập mật khẩu (thành viên quay lại không cần nhập lại).
 - Timer mỗi lượt: mặc định 60 giây, có thể tắt (0) hoặc đặt 10–600 giây. Hết giờ tự bỏ các lá đầu tay cho đủ giới hạn máu rồi kết thúc lượt. Khi chờ phản hồi, timer lượt tạm dừng; mỗi bước phản hồi có cùng thời lượng riêng. Hết giờ phản hồi sẽ tự chịu đòn, rút từ bộ bài hoặc chọn các lá đầu tiên. Timer tiếp tục chạy khi mất kết nối.
@@ -147,6 +149,7 @@ Cách chơi: mỗi người tự đăng ký tài khoản → chủ phòng bấm 
 
 ```
 server.js        HTTP server: đăng nhập, phòng, realtime, chat
+auth-store.js    Lưu tài khoản/phiên bằng Neon hoặc file trên máy
 game.js          Toàn bộ luật chơi (độc lập, dễ đọc và sửa)
 public/          Giao diện: index.html, style.css, app.js
 test/sim.js      Mô phỏng hàng trăm ván ngẫu nhiên để kiểm tra luật (npm test)

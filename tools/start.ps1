@@ -75,7 +75,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Không đọc được dữ liệu Valley of Shadow.' }
   $valleyData = $valleyData | ConvertFrom-Json
   if ($valleyData.count) { Say "Dữ liệu Valley of Shadow: $($valleyData.count) lá" Green }
-  $revision = & $node -e "const fs=require('fs'),crypto=require('crypto'); console.log(crypto.createHash('sha256').update(Buffer.concat(['server.js','game.js','power.js','room-timer.js','room-pause.js','room-bots.js'].map(f=>fs.readFileSync(f)))).digest('hex'));"
+  $revision = & $node -e "const fs=require('fs'),crypto=require('crypto'); console.log(crypto.createHash('sha256').update(Buffer.concat(['server.js','game.js','power.js','room-timer.js','room-pause.js','room-bots.js', 'auth-store.js'].map(f=>fs.readFileSync(f)))).digest('hex'));"
   if ($LASTEXITCODE -ne 0) { throw 'Không đọc được mã nguồn game trong thư mục hiện tại.' }
 
   $localUrl = "http://127.0.0.1:$Port"

@@ -9,6 +9,7 @@ const { Game, GameError, CARD_INFO, CHAR_INFO, ROLE_INFO, RULES_PREVIEW, SOUND_F
 const { syncTimer, tickTimer } = require('./room-timer');
 const { pauseAction, finishPause, pauseView } = require('./room-pause');
 const { tickBots } = require('./room-bots');
+const { createAuthStore, AuthStorageError } = require('./auth-store');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.join(__dirname, 'data', RULES_PREVIEW ? 'preview' : '');
@@ -16,7 +17,7 @@ const sessionCookie = RULES_PREVIEW ? 'bang_preview_sid' : 'sid';
 const sessionPattern = new RegExp('(?:^|;\\s*)' + sessionCookie + '=([a-f0-9]+)');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SOUNDS_DIR = path.join(__dirname, 'data', 'sounds');
-const RUNTIME_FILES = ['server.js', 'game.js', 'power.js', 'room-timer.js', 'room-pause.js', 'room-bots.js'];
+const RUNTIME_FILES = ['server.js', 'game.js', 'power.js', 'room-timer.js', 'room-pause.js', 'room-bots.js', 'auth-store.js'];
 const readRevision = () => crypto.createHash('sha256').update(Buffer.concat(RUNTIME_FILES.map((file) => fs.readFileSync(path.join(__dirname, file))))).digest('hex');
 const runtimeRevision = readRevision();
 // Giao diện dùng 2 thông tin này để cảnh báo trước khi chơi:
@@ -30,15 +31,9 @@ setInterval(() => {
   try { codeChanged = readRevision() !== runtimeRevision; } catch { codeChanged = true; }
 }, Number(process.env.BANG_CODE_CHECK_MS) || 10000).unref();
 const startedAt = new Date().toISOString();
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
-const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
-fs.mkdirSync(DATA_DIR, { recursive: true });
-
 // ---------- lưu trữ ----------
-const loadJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
-const users = loadJson(USERS_FILE, {});      // username(lowercase) -> {name, salt, hash, created}
-const sessions = loadJson(SESSIONS_FILE, {}); // token -> username(lowercase)
-const save = (f, obj) => fs.writeFile(f, JSON.stringify(obj, null, 2), () => {});
+const auth = createAuthStore({ dataDir: DATA_DIR, databaseUrl: process.env.DATABASE_URL || '',
+  namespace: RULES_PREVIEW ? 'preview' : 'main' });
 
 function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
 
@@ -146,10 +141,9 @@ function readBody(req) {
   });
 }
 
-function getUser(req) {
+async function getUser(req) {
   const m = sessionPattern.exec(req.headers.cookie || '');
-  const key = m && sessions[m[1]];
-  return key && users[key] ? users[key].name : null;
+  return m ? auth.getUser(m[1]) : null;
 }
 
 function serveStatic(req, res, pathname) {
@@ -182,16 +176,16 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
   if (req.method === 'GET' && pathname === '/api/health') {
     return send(res, 200, { app: 'bang-online', pid: process.pid, revision: runtimeRevision, greenCardsRevision: dodgeCityRevision,
-      greenCardCount, dodgeCityCardCount, valleyOfShadowCardCount, valleyOfShadowRevision, startedAt });
+      greenCardCount, dodgeCityCardCount, valleyOfShadowCardCount, valleyOfShadowRevision, startedAt, authStorage: auth.mode });
   }
   if (pathname.startsWith('/sounds/')) return serveSound(req, res, pathname.slice('/sounds/'.length));
   if (!pathname.startsWith('/api/')) return serveStatic(req, res, pathname);
 
-  const user = getUser(req);
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
   const method = req.method;
 
   try {
+    const user = await getUser(req);
     // ----- tài khoản -----
     if (pathname === '/api/meta') return send(res, 200, { cards: CARD_INFO, chars: CHAR_INFO, roles: ROLE_INFO, rulesPreview: RULES_PREVIEW, greenCardCount, dodgeCityCardCount, valleyOfShadowCardCount });
     if (pathname === '/api/me') return send(res, 200, { user, room: user ? findRoomOf(user)?.code || null : null });
@@ -203,24 +197,25 @@ const server = http.createServer(async (req, res) => {
       if (!/^[\p{L}\p{N}_]{3,16}$/u.test(name)) return err(res, 'Tên đăng nhập 3–16 ký tự, chỉ gồm chữ, số, dấu _.');
       if (String(password).length < 4) return err(res, 'Mật khẩu tối thiểu 4 ký tự.');
       if (pathname === '/api/register') {
-        if (users[key]) return err(res, 'Tên này đã có người dùng.');
         const salt = crypto.randomBytes(16).toString('hex');
-        users[key] = { name, salt, hash: hashPw(password, salt), created: Date.now() };
-        save(USERS_FILE, users);
+        if (!await auth.register(key, { name, salt, hash: hashPw(password, salt), created: Date.now() })) {
+          return err(res, 'Tên này đã có người dùng.');
+        }
       } else {
-        const u = users[key];
+        const u = await auth.getAccount(key);
         if (!u || !crypto.timingSafeEqual(Buffer.from(hashPw(password, u.salt), 'hex'), Buffer.from(u.hash, 'hex'))) {
           return err(res, 'Sai tên đăng nhập hoặc mật khẩu.', 401);
         }
       }
       const token = crypto.randomBytes(24).toString('hex');
-      sessions[token] = key;
-      save(SESSIONS_FILE, sessions);
-      return send(res, 200, { user: users[key].name }, { 'Set-Cookie': `${sessionCookie}=${token}; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax` });
+      await auth.createSession(token, key);
+      const account = await auth.getAccount(key);
+      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+      return send(res, 200, { user: account.name }, { 'Set-Cookie': `${sessionCookie}=${token}; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax${secure}` });
     }
     if (method === 'POST' && pathname === '/api/logout') {
       const m = sessionPattern.exec(req.headers.cookie || '');
-      if (m) { delete sessions[m[1]]; save(SESSIONS_FILE, sessions); }
+      if (m) await auth.deleteSession(m[1]);
       return send(res, 200, { ok: true }, { 'Set-Cookie': `${sessionCookie}=; Path=/; Max-Age=0` });
     }
 
@@ -368,6 +363,7 @@ const server = http.createServer(async (req, res) => {
     return err(res, 'Not found', 404);
   } catch (e) {
     if (e instanceof GameError) return err(res, e.message);
+    if (e instanceof AuthStorageError) return err(res, e.message, 503);
     console.error(e);
     return err(res, 'Lỗi server.', 500);
   }
@@ -389,6 +385,11 @@ setInterval(() => {
   for (const set of roomClients.values()) for (const c of set) c.res.write(': ping\n\n');
 }, 25000);
 
-server.listen(PORT, RULES_PREVIEW ? '127.0.0.1' : undefined, () => {
-  console.log(`🤠 Bang! Online đang chạy tại http://${RULES_PREVIEW ? '127.0.0.1' : 'localhost'}:${PORT}`);
+auth.init().then(() => {
+  server.listen(PORT, RULES_PREVIEW ? '127.0.0.1' : undefined, () => {
+    console.log(`🤠 Bang! Online đang chạy tại http://${RULES_PREVIEW ? '127.0.0.1' : 'localhost'}:${PORT} (tài khoản: ${auth.mode})`);
+  });
+}).catch(() => {
+  console.error('Không thể khởi tạo nơi lưu tài khoản. Kiểm tra DATABASE_URL và kết nối Neon. Server chưa khởi động.');
+  process.exit(1);
 });

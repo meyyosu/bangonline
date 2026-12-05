@@ -1,4 +1,6 @@
 node_modules/
+.env
+.env.*
 /data/*
 !/data/sounds/
 /data/sounds/*

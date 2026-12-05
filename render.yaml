@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: node --check server.js
+    buildCommand: node --check server.js && node --check auth-store.js
     startCommand: node server.js
     healthCheckPath: /api/health
     # Deploy manually between games: a deploy discards active rooms.
