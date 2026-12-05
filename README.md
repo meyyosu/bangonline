@@ -89,8 +89,27 @@ Bài test tự mở Chromium với 6 phiên đăng nhập độc lập và serve
 
 ## Chơi với bạn bè
 
+### Deploy cả game lên Render Free
+
+Repo có sẵn [`render.yaml`](render.yaml) để chạy cả giao diện và server trên một địa chỉ HTTPS. Máy nhà không cần bật khi chơi.
+
+1. Đẩy mã mới nhất lên GitHub.
+2. Đăng nhập [Render](https://dashboard.render.com/), chọn **New → Blueprint**, kết nối repo `meyyosu/bangonline` và chọn nhánh chứa `render.yaml`.
+3. Kiểm tra dịch vụ `bang-online` dùng gói **Free**, vùng **Singapore**, rồi triển khai.
+4. Khi dịch vụ báo **Live**, mở địa chỉ `https://<tên-dịch-vụ>.onrender.com` trên trang dịch vụ và gửi cho bạn bè. Tên miền thực tế do Render cấp, có thể khác tên dịch vụ nếu đã có người dùng.
+
+Nếu tạo bằng **New → Web Service**, dùng cùng repo, runtime **Node**, build command `node --check server.js`, start command `node server.js`, health check `/api/health`, gói **Free** và biến `NODE_VERSION=22`, `BANG_RULES_PREVIEW=0`. Server tự đọc `PORT` do Render cấp; không đặt cổng thủ công.
+
+**Giới hạn lưu dữ liệu:** Render Free dùng ổ đĩa tạm. Tài khoản và phiên đăng nhập mới tạo trong `data/users.json` và `data/sessions.json` mất khi dịch vụ ngủ, restart hoặc deploy lại; dữ liệu tài khoản trên máy nhà không tự chuyển lên. Phòng/ván đang chơi cũng mất khi server restart vì lưu trong RAM. Muốn giữ tài khoản lâu dài cần bổ sung database bên ngoài hoặc dùng hosting có ổ đĩa lưu bền.
+
+Gói Free ngủ sau 15 phút không có lưu lượng vào; lần mở tiếp theo có thể chờ khoảng một phút. Render cũng có thể khởi động lại dịch vụ miễn phí. Xem [giới hạn Render Free](https://render.com/docs/free).
+
+Blueprint tắt tự động deploy để tránh ngắt ván khi đẩy mã mới. Sau khi cập nhật mã và khi không còn ván đang chơi, vào dịch vụ chọn **Manual Deploy → Deploy latest commit**. Nếu tạo Web Service thủ công, đặt **Auto-Deploy = Off** tương tự. Không đưa `data/users.json` hay `data/sessions.json` lên GitHub.
+
+### Các cách kết nối khác
+
 - **Cùng mạng Wi-Fi/LAN:** bạn bè mở `http://<IP-máy-bạn>:3000` (xem IP bằng `ipconfig` trên Windows hoặc `ifconfig`/`ip a` trên macOS/Linux).
-- **Qua Internet, nhanh nhất:** chạy server rồi mở một đường hầm, ví dụ `cloudflared tunnel --url http://localhost:3000` hoặc `ngrok http 3000`, sau đó gửi link cho bạn bè.
+- **Qua Internet từ máy nhà:** chạy server rồi mở đường hầm, ví dụ `ngrok http 3000` sau khi thiết lập tài khoản ngrok, sau đó gửi link cho bạn bè. Không dùng Cloudflare Quick Tunnel (`trycloudflare.com`) vì [không hỗ trợ SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) mà game cần để cập nhật thời gian thực.
 - **Lâu dài:** deploy lên một dịch vụ chạy Node như Render, Railway, Fly.io hoặc một VPS. Lệnh khởi động là `node server.js`; dịch vụ tự đặt biến `PORT`.
 
 Cách chơi: mỗi người tự đăng ký tài khoản → chủ phòng bấm **Tạo phòng** → bấm **Copy link mời** gửi cho bạn bè (hoặc gửi mã 4 ký tự) → đủ 4–7 người (tối đa 8 khi bật Dodge City) thì chủ phòng bấm **Bắt đầu ván**.
