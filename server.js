@@ -32,7 +32,7 @@ const runtimeRevision = readRevision();
 // - codeChanged: code trên ổ đĩa đã mới hơn code server đang chạy (cập nhật mà quên khởi động lại).
 // - freeReset: hết ván thì mọi người (không chỉ chủ phòng) đều đưa phòng về phòng chờ được.
 // - winProb3: timeline cuối ván có tỉ lệ thắng 3 phe từng hành động (tab Diễn biến mới).
-const SERVER_FEATURES = ['endSummary', 'freeReset', 'winProb3', 'goldRush', 'goldEquipmentBuy', 'wantedDebuff'];
+const SERVER_FEATURES = ['endSummary', 'freeReset', 'winProb3', 'goldRush', 'goldEquipmentBuy', 'wantedDebuff', 'openingJailExchange'];
 let codeChanged = false;
 setInterval(() => {
   try { codeChanged = readRevision() !== runtimeRevision; } catch { codeChanged = true; }

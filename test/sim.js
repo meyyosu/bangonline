@@ -74,6 +74,8 @@ function candidates(g, pi, rng) {
     if (g.canPlayAnyCardAsBang(p) && p.hand.includes(c)) out.push({ type: 'play', cardId: c.id, target: t, asBang: true });
     if (g.goldRush && c.name === 'Beer') out.push({ type: 'play', cardId: c.id, forGold: true });
   }
+  const jail = g.returnableJails(pi)[0];
+  if (jail) out.push({ type: 'returnJail', cardId: jail.id });
   if (g.goldRush) {
     for (const card of g.goldRush.shop) {
       const discount = g.ability(p) === 'Pretty Luzena' && !g.goldUses.luzena;

@@ -265,6 +265,55 @@ test('Gold Rush blocks Bandidos for everyone and Jail for non-Sheriffs until the
   assert.equal(game.mass?.card.name, 'Bandidos');
 });
 
+test('each player can exchange one Jail for a different card in their own first turn', () => {
+  for (const goldRush of [false, true]) {
+    const { game, actor, target } = setup({ goldRush });
+    clearHands(game);
+    const jail = deal(game, actor, 'Jail');
+    const otherJail = deal(game, actor, 'Jail');
+    const targetJail = deal(game, target, 'Jail');
+    const returned = (p, card) => game.act(p.name, { type: 'returnJail', cardId: card.id });
+    const replacement = game.deck.at(-1);
+    const deckSize = game.deck.length;
+    const transferSeq = game.transferSeq;
+
+    assert.deepEqual(game.viewFor(actor.name).me.returnableJailIds, [jail.id, otherJail.id]);
+    assert.deepEqual(game.viewFor(target.name).me.returnableJailIds, []);
+    assert.throws(() => returned(target, targetJail), /Chưa đến lượt/);
+    assert.throws(() => returned(actor, replacement), /Jail trên tay/);
+    returned(actor, jail);
+    assert.deepEqual(actor.hand, [otherJail, replacement]);
+    assert.equal(game.deck.length, deckSize);
+    assert.ok(game.deck.includes(jail));
+    assert.deepEqual(game.viewFor(actor.name).me.returnableJailIds, []);
+    const privateDraw = game.viewFor(actor.name).transfers.find(({ seq }) => seq > transferSeq);
+    assert.deepEqual(privateDraw.cards, [replacement]);
+    assert.deepEqual(game.viewFor(target.name).transfers.find(({ seq }) => seq === privateDraw.seq).cards, [null]);
+    assert.throws(() => returned(actor, otherJail), /Jail trên tay/);
+
+    game.act(actor.name, { type: 'endTurn' });
+    assert.deepEqual(game.viewFor(target.name).me.returnableJailIds, []);
+    game.timeout();
+    assert.ok(game.viewFor(target.name).me.returnableJailIds.includes(targetJail.id));
+    returned(target, targetJail);
+    assert.ok(game.deck.includes(targetJail));
+  }
+});
+
+test('a Gold Rush extra turn does not reopen an unused Jail exchange', () => {
+  const { game, actor } = setup();
+  clearHands(game);
+  actor.gold = 5;
+  const jail = deal(game, actor, 'Jail');
+  assert.deepEqual(game.viewFor(actor.name).me.returnableJailIds, [jail.id]);
+  buy(game, actor, 'Gold Rush', 'extra');
+  game.timeout();
+  assert.equal(game.roundNumber, 1);
+  assert.equal(game.players[game.turn], actor);
+  assert.deepEqual(game.viewFor(actor.name).me.returnableJailIds, []);
+  assert.throws(() => game.act(actor.name, { type: 'returnJail', cardId: jail.id }), /lượt đầu/);
+});
+
 test('spending all gold on lethal damage keeps one life and resumes the queued attack', () => {
   const { game, actor, target } = setup();
   clearHands(game);

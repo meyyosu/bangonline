@@ -2209,6 +2209,11 @@ function actionsHTML(g, meP, canPlay) {
       <button class="btn blue small" data-act="saved" data-card-id="${card.id}" data-from="hand" data-owner="${name}">Cứu và lấy bài trên tay</button>`);
   }
   if (canPlay && !ui.mode) {
+    const jails = g.me.hand.filter((card) => g.me.returnableJailIds?.includes(card.id));
+    for (const card of jails) {
+      const label = jails.length > 1 ? `Jail ${card.rank}${SUIT[card.suit]}` : 'Jail';
+      out.push(`<button type="button" class="btn" data-act="returnJail" data-card-id="${card.id}" ${tooltipAttrs('Đổi Jail', 'Mỗi người có thể trả một lá Jail vào chồng bài và rút một lá thay thế trong lượt đầu.')}>Đổi ${esc(label)} lấy 1 lá</button>`);
+    }
     if (g.goldRush) {
       const beer = g.me.hand.find((card) => card.name === 'Beer');
       if (beer) out.push(`<button class="btn" data-act="beerGold" data-card-id="${beer.id}">Đổi Beer lấy 1 vàng</button>`);
@@ -3308,6 +3313,7 @@ function bindGame(g, meIdx, meP, canPlay, myPrompt, goldEffect) {
       return renderGame();
     }
     if (act === 'useGoldSkill') return sendAction({ type: 'goldSkill', skill: ui.mode.skill, option: $('#goldOption')?.value });
+    if (act === 'returnJail') return sendAction({ type: act, cardId: Number(el.dataset.cardId) });
     if (act === 'beerGold') return sendAction({ type: 'play', cardId: Number(el.dataset.cardId), forGold: true });
     if (act === 'goldDutch') return sendAction({ type: act, cardId: Number(el.dataset.cardId) });
     if (act === 'goldChoice') return sendAction({ type: act, option: $('#goldOption')?.value });
