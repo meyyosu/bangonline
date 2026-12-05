@@ -16,3 +16,4 @@ test/*.png
 node/
 node-tmp/
 node-tmp-*/
+.neon

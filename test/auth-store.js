@@ -106,27 +106,31 @@ test('existing file accounts and legacy sessions work; expired sessions are reje
   } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
 });
 
-test('Neon transport uses HTTPS, bound parameters, timeout and safe errors', async () => {
+test('Neon pg driver binds parameters, verifies TLS and sanitizes errors', async () => {
   const connection = 'postgresql://owner:secret@ep-test-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
-  let request;
-  const query = neonQuery(connection, async (url, options) => {
-    request = { url, ...options };
-    return { ok: true, json: async () => ({ fields: [{ name: 'name' }], rows: [['Alice']] }) };
-  });
-  assert.deepEqual(await query('SELECT $1 AS name', ["Alice'; DROP TABLE bang_users; --"]), [{ name: 'Alice' }]);
-  assert.equal(request.url, 'https://ep-test-pooler.ap-southeast-1.aws.neon.tech/sql');
-  assert.equal(request.headers['Neon-Connection-String'], connection);
-  assert.equal(request.redirect, 'error');
-  assert.ok(request.signal instanceof AbortSignal);
-  assert.deepEqual(JSON.parse(request.body), { query: 'SELECT $1 AS name', params: ["Alice'; DROP TABLE bang_users; --"] });
-  for (const fetchSql of [async () => { throw new Error(connection); }, async () => ({ ok: false }),
-    async () => ({ ok: true, json: async () => ({ error: connection }) })]) {
-    await assert.rejects(neonQuery(connection, fetchSql)('SELECT 1'), (error) => {
-      assert.ok(error instanceof AuthStorageError);
-      assert.ok(!error.stack.includes('secret'));
-      return true;
-    });
+  let config, request, closed = false;
+  class Pool {
+    constructor(options) { config = options; }
+    on() {}
+    async query(sql, params) { request = { sql, params }; return { rows: [{ name: 'Alice' }] }; }
+    async end() { closed = true; }
   }
+  const query = neonQuery(connection, Pool);
+  const value = "Alice'; DROP TABLE bang_users; --";
+  assert.deepEqual(await query('SELECT $1 AS name', [value]), [{ name: 'Alice' }]);
+  assert.deepEqual(request, { sql: 'SELECT $1 AS name', params: [value] });
+  assert.equal(config.ssl.rejectUnauthorized, true);
+  assert.equal(new URL(config.connectionString).searchParams.has('sslmode'), false);
+  assert.equal(config.max, 5);
+  assert.ok(config.connectionTimeoutMillis > 0);
+  class BrokenPool extends Pool { async query() { throw new Error(connection); } }
+  await assert.rejects(neonQuery(connection, BrokenPool)('SELECT 1'), (error) => {
+    assert.ok(error instanceof AuthStorageError);
+    assert.ok(!error.stack.includes('secret'));
+    return true;
+  });
+  await query.close();
+  assert.equal(closed, true);
   for (const url of ['not-a-url', 'https://example.com', 'postgresql://u:p@neon.tech.evil.test/db']) {
     assert.throws(() => createAuthStore({ databaseUrl: url }), AuthStorageError);
   }

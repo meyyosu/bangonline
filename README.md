@@ -2,7 +2,7 @@
 
 Phiên bản web của board game **Bang!** (bản gốc) để chơi cùng bạn bè: đăng nhập, tạo phòng, vào phòng bằng mã/link, chơi theo thời gian thực, có chat.
 
-**Không cần cài thư viện nào.** Chỉ cần Node.js 18 trở lên.
+Chế độ lưu tài khoản bằng file chỉ cần Node.js 18 trở lên. Khi dùng Neon, chạy `npm install` trước; dùng Node.js 22 trở lên để tự đọc `.env` hoặc `.env.local` do Neon CLI tạo.
 
 Giao diện có chân dung nhân vật, bài cùng tên đứng cạnh nhau, vòng đếm ngược quanh avatar, popup General Store/Indians/Gatling, âm thanh với nút chỉnh âm lượng và bố cục riêng cho điện thoại. Màn kết thúc gồm **Kết quả → Danh hiệu → Diễn biến → Đóng góp → Thống kê**. Khi mã trên ổ đĩa mới hơn server đang chạy, phòng hiển thị cảnh báo cần khởi động lại.
 
@@ -98,11 +98,11 @@ Repo có sẵn [`render.yaml`](render.yaml) để chạy cả giao diện và se
 3. Kiểm tra dịch vụ `bang-online` dùng gói **Free**, vùng **Singapore**, rồi triển khai.
 4. Khi dịch vụ báo **Live**, mở địa chỉ `https://<tên-dịch-vụ>.onrender.com` trên trang dịch vụ và gửi cho bạn bè. Tên miền thực tế do Render cấp, có thể khác tên dịch vụ nếu đã có người dùng.
 
-Nếu tạo bằng **New → Web Service**, dùng cùng repo, runtime **Node**, build command `node --check server.js`, start command `node server.js`, health check `/api/health`, gói **Free** và biến `NODE_VERSION=22`, `BANG_RULES_PREVIEW=0`. Server tự đọc `PORT` do Render cấp; không đặt cổng thủ công.
+Nếu tạo bằng **New → Web Service**, dùng cùng repo, runtime **Node**, build command `npm ci --omit=dev && npm run build`, start command `node server.js`, health check `/api/health`, gói **Free** và biến `NODE_VERSION=22`, `BANG_RULES_PREVIEW=0`. Server tự đọc `PORT` do Render cấp; không đặt cổng thủ công.
 
 **Khi chưa cấu hình Neon:** Render Free dùng ổ đĩa tạm. Tài khoản và phiên đăng nhập mới tạo trong `data/users.json` và `data/sessions.json` mất khi dịch vụ ngủ, restart hoặc deploy lại; dữ liệu tài khoản trên máy nhà không tự chuyển lên. Phòng/ván đang chơi cũng mất khi server restart vì lưu trong RAM.
 
-**Giữ tài khoản miễn phí bằng Neon:** game hỗ trợ biến môi trường `DATABASE_URL` để lưu tài khoản và phiên đăng nhập trong Neon PostgreSQL thay cho file. Game tự tạo bảng; không cần cài thư viện. Xem [hướng dẫn thiết lập Neon + Render](docs/neon-setup.md). Khi `/api/health` trả `authStorage: "neon"`, tài khoản và phiên đăng nhập tồn tại qua restart/deploy; phòng chơi vẫn mất. Tài khoản trong file cũ không tự chuyển sang Neon.
+**Giữ tài khoản miễn phí bằng Neon:** game hỗ trợ biến môi trường `DATABASE_URL` để lưu tài khoản và phiên đăng nhập trong Neon PostgreSQL thay cho file, qua driver `pg`. Game tự tạo bảng; Render cài thư viện bằng `npm ci --omit=dev && npm run build`. Xem [hướng dẫn thiết lập Neon + Render](docs/neon-setup.md). Khi `/api/health` trả `authStorage: "neon"`, tài khoản và phiên đăng nhập tồn tại qua restart/deploy; phòng chơi vẫn mất. Tài khoản trong file cũ không tự chuyển sang Neon.
 
 Gói Free ngủ sau 15 phút không có lưu lượng vào; lần mở tiếp theo có thể chờ khoảng một phút. Render cũng có thể khởi động lại dịch vụ miễn phí. Xem [giới hạn Render Free](https://render.com/docs/free).
 

@@ -10,46 +10,44 @@ class AuthStorageError extends Error {
   constructor() { super('Không thể kết nối nơi lưu tài khoản. Vui lòng thử lại sau.'); }
 }
 
-// Neon SQL-over-HTTP: no runtime dependencies, credentials stay on the server.
-function neonQuery(databaseUrl, fetchSql = fetch) {
+// Reuse a small TCP pool across requests on the long-running Render server.
+function neonQuery(databaseUrl, PoolClass) {
   let url;
   try { url = new URL(databaseUrl); } catch { throw new AuthStorageError(); }
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.username || !url.password
       || !/^ep-[a-z0-9.-]+\.neon\.tech$/.test(url.hostname) || (url.port && url.port !== '5432')) {
     throw new AuthStorageError();
   }
-  const endpoint = `https://${url.hostname}/sql`;
-  return async (query, params = []) => {
-    try {
-      const response = await fetchSql(endpoint, {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(15000),
-        headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': databaseUrl,
-          'Neon-Raw-Text-Output': 'true', 'Neon-Array-Mode': 'true' },
-        body: JSON.stringify({ query, params: params.map((p) => p === null ? null : String(p)) }),
-      });
-      if (!response.ok) throw new AuthStorageError();
-      const result = await response.json();
-      if (!Array.isArray(result.rows) || !Array.isArray(result.fields)) throw new AuthStorageError();
-      return result.rows.map((row) => Object.fromEntries(result.fields.map((field, i) => [field.name, row[i]])));
-    } catch { throw new AuthStorageError(); } // Never expose URLs, SQL parameters or database errors.
+  // Keep certificate verification on, regardless of sslmode in the copied URL.
+  for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) url.searchParams.delete(key);
+  const Pool = PoolClass || require('pg').Pool;
+  const pool = new Pool({ connectionString: url.toString(), ssl: { rejectUnauthorized: true },
+    max: 5, connectionTimeoutMillis: 15000, idleTimeoutMillis: 30000,
+    query_timeout: 20000, statement_timeout: 15000, allowExitOnIdle: true,
+    enableChannelBinding: true });
+  pool.on('error', () => console.error('Kết nối Neon tạm thời bị gián đoạn.'));
+  const query = async (sql, params = []) => {
+    try { return (await pool.query(sql, params)).rows; }
+    catch { throw new AuthStorageError(); }
   };
+  query.close = () => pool.end();
+  return query;
 }
 
 function createNeonStore(query, namespace) {
   return {
     mode: 'neon',
-    async init() {
-      await query(`CREATE TABLE IF NOT EXISTS bang_users (
+    async close() { if (query.close) await query.close(); },
+    async init(schemaQuery = query) {
+      await schemaQuery(`CREATE TABLE IF NOT EXISTS bang_users (
         namespace text NOT NULL, username text NOT NULL, name text NOT NULL,
         salt text NOT NULL, hash text NOT NULL, created bigint NOT NULL,
         PRIMARY KEY (namespace, username))`);
-      await query(`CREATE TABLE IF NOT EXISTS bang_sessions (
+      await schemaQuery(`CREATE TABLE IF NOT EXISTS bang_sessions (
         namespace text NOT NULL, token_hash text NOT NULL, username text NOT NULL,
         expires_at bigint NOT NULL, PRIMARY KEY (namespace, token_hash),
         FOREIGN KEY (namespace, username) REFERENCES bang_users(namespace, username) ON DELETE CASCADE)`);
-      await query('DELETE FROM bang_sessions WHERE namespace = $1 AND expires_at <= $2', [namespace, Date.now()]);
+      await schemaQuery('DELETE FROM bang_sessions WHERE namespace = $1 AND expires_at <= $2', [namespace, Date.now()]);
     },
     async getAccount(key) {
       const rows = await query('SELECT name, salt, hash, created FROM bang_users WHERE namespace = $1 AND username = $2', [namespace, key]);
@@ -131,8 +129,18 @@ function createFileStore(dataDir) {
   };
 }
 
-function createAuthStore({ dataDir, databaseUrl = '', namespace = 'main' }) {
-  if (databaseUrl) return createNeonStore(neonQuery(databaseUrl), namespace);
+function createAuthStore({ dataDir, databaseUrl = '', databaseUrlUnpooled = '', namespace = 'main' }) {
+  if (databaseUrl) {
+    const store = createNeonStore(neonQuery(databaseUrl), namespace);
+    if (databaseUrlUnpooled) {
+      const init = store.init.bind(store);
+      store.init = async () => {
+        const schemaQuery = neonQuery(databaseUrlUnpooled);
+        try { await init(schemaQuery); } finally { await schemaQuery.close(); }
+      };
+    }
+    return store;
+  }
   return createFileStore(dataDir);
 }
 

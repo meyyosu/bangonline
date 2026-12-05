@@ -1,6 +1,24 @@
 # Lưu tài khoản và phiên đăng nhập bằng Neon Free
 
-Game chạy trên Render, còn tài khoản và phiên đăng nhập được lưu trong PostgreSQL của Neon. Không cần cài thêm thư viện hay chạy SQL thủ công: game tự tạo hai bảng `bang_users` và `bang_sessions` khi khởi động.
+Game chạy trên Render, còn tài khoản và phiên đăng nhập được lưu trong PostgreSQL của Neon qua driver `pg`, dùng TLS và xác minh chứng chỉ. Game tự tạo hai bảng `bang_users` và `bang_sessions` khi khởi động. Build trên Render chạy `npm ci --omit=dev && npm run build` để cài driver và kiểm tra mã.
+
+## Thiết lập đã liên kết bằng CLI
+
+Project hiện tại là `soft-dust-16994813`, branch `production`, tổ chức `org-bold-pine-56421574`. `neon.ts` chỉ dùng Postgres; đăng nhập của game vẫn được giữ nguyên, không bật Managed Auth, Functions hay các dịch vụ khác.
+
+```powershell
+npx neon@latest init -y --org-id org-bold-pine-56421574 --project-id soft-dust-16994813 --branch production --services postgres
+npx neon@latest deploy
+npm run build
+npm run test:neon
+npm start
+```
+
+Sau `neon deploy`, CLI ghi biến vào `.env` nếu tệp đó đã tồn tại, hoặc `.env.local`. Dùng Node.js 22 trở lên: server tự đọc tệp này trước khi khởi động; biến môi trường đã được hosting hoặc shell đặt luôn được ưu tiên. `DATABASE_URL` dành cho các truy vấn ứng dụng; `DATABASE_URL_UNPOOLED` dành cho tạo bảng lúc khởi động. Hai tệp env và `.neon` không được commit.
+
+`npm run test:neon` là bài kiểm tra có chủ đích với database thật: tạo tên tài khoản ngẫu nhiên, kiểm tra HTTP đăng ký/đăng nhập, cookie, SQL, phòng/SSE, restart, hết hạn và đăng xuất; cuối cùng chỉ xóa tài khoản thử vừa tạo cùng các phiên của nó. Lệnh này không nằm trong `npm test` thông thường. Muốn chạy lại, chọn đúng branch bằng `neon checkout` trước.
+
+Nếu đã có `.env.local` từ CLI, bỏ qua bước tạo project mới bên dưới: dùng chính chuỗi của branch `production` đó cho Render.
 
 ## 1. Tạo database
 
@@ -21,6 +39,7 @@ Không bật Neon Auth hoặc tạo API key: game tiếp tục dùng hệ thốn
    | Key | Value |
    | --- | --- |
    | `DATABASE_URL` | Toàn bộ connection string vừa sao chép, không thêm dấu nháy hoặc tiền tố `psql` |
+   | `DATABASE_URL_UNPOOLED` | Connection string trực tiếp của cùng database/branch, từ **Connect** khi tắt pooling hoặc tệp env của CLI |
 
 3. Chọn **Save only** để lưu biến trước.
 4. Khi mọi người đã chơi xong, chọn **Manual Deploy → Deploy latest commit** để lấy mã mới đã hỗ trợ Neon. Không dùng **Restart service** cho lần thiết lập đầu vì build cũ chưa có phần lưu Neon.
@@ -40,7 +59,7 @@ Phiên đăng nhập có hạn 30 ngày tính từ lần đăng nhập, không t
 ## Tài khoản cũ và ván chơi
 
 - Tài khoản và phiên trong file trước khi bật Neon **không tự chuyển vào database**. Tài khoản tạo trên Render trước lần deploy này có thể mất cùng ổ đĩa tạm; cần đăng ký lại sau khi bật Neon. Nếu cần giữ tài khoản cũ, dừng trước bước deploy và chuẩn bị bản sao dữ liệu cũ để chuyển riêng.
-- Tài khoản trên máy nhà vẫn nằm ở `data/users.json` và `data/sessions.json`, không tự đồng bộ lên Neon.
+- Khi chưa có biến `DATABASE_URL` trong shell hoặc tệp env, tài khoản trên máy nhà vẫn nằm ở `data/users.json` và `data/sessions.json`, không tự đồng bộ lên Neon. Sau khi CLI kéo env về, chạy máy nhà sẽ dùng Neon; muốn trở lại chế độ file thì bỏ các biến database và chuyển tệp env ra ngoài thư mục game.
 - Chỉ tài khoản và phiên đăng nhập được lưu bền. Phòng và ván đang chơi vẫn lưu trong RAM, nên mất khi server restart.
 - Không có `DATABASE_URL`: game tiếp tục dùng file cho cách chạy máy nhà. Có `DATABASE_URL` nhưng sai hoặc không kết nối được: server không khởi động và không tự chuyển sang file. Nếu Neon gặp lỗi khi server đang chạy, API báo lỗi 503 để thử lại sau.
 - Bản thử cơ chế (`BANG_RULES_PREVIEW=1`) có tài khoản và phiên riêng với bản chính, kể cả khi dùng chung database.

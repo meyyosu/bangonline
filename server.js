@@ -1,9 +1,15 @@
 'use strict';
-// Server Bang! Online — chỉ dùng module có sẵn của Node.js (không cần npm install).
+// Server Bang! Online — dùng pg khi lưu tài khoản trên Neon; chế độ file dùng Node.js thuần.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+// Neon CLI writes .env.local (or .env when it exists). Injected hosting vars win.
+const localEnv = ['.env', '.env.local'].map((file) => path.join(__dirname, file)).find((file) => fs.existsSync(file));
+if (localEnv) {
+  if (!process.loadEnvFile) throw new Error('Dùng Node.js 22 trở lên để đọc tệp môi trường Neon.');
+  process.loadEnvFile(localEnv);
+}
 const { Game, GameError, CARD_INFO, CHAR_INFO, ROLE_INFO, RULES_PREVIEW, SOUND_FILES,
   greenCardCount, dodgeCityCardCount, dodgeCityRevision, valleyOfShadowCardCount, valleyOfShadowRevision } = require('./game');
 const { syncTimer, tickTimer } = require('./room-timer');
@@ -33,6 +39,7 @@ setInterval(() => {
 const startedAt = new Date().toISOString();
 // ---------- lưu trữ ----------
 const auth = createAuthStore({ dataDir: DATA_DIR, databaseUrl: process.env.DATABASE_URL || '',
+  databaseUrlUnpooled: process.env.DATABASE_URL_UNPOOLED || '',
   namespace: RULES_PREVIEW ? 'preview' : 'main' });
 
 function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
