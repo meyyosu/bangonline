@@ -1,0 +1,29 @@
+{
+  "cards": [
+    { "name": "Shot", "type": "brown", "price": 1, "copies": 3, "desc": "Hồi 1 máu cho một người chơi bạn chọn, kể cả bạn." },
+    { "name": "Bottle", "type": "brown", "price": 2, "copies": 3, "desc": "Dùng như Beer, Panic hoặc Bang (không tính vào giới hạn Bang)." },
+    { "name": "Pardner", "type": "brown", "price": 2, "copies": 3, "desc": "Dùng như General Store, Cat Balou hoặc Duel." },
+    { "name": "Gold Rush", "type": "brown", "price": 5, "copies": 1, "desc": "Hồi đầy máu, kết thúc lượt hiện tại và chơi thêm một lượt." },
+    { "name": "Rhum", "type": "brown", "price": 3, "copies": 2, "desc": "Thực hiện so bài 4 lá. Hồi 1 máu với mỗi chất bài riêng biệt so được." },
+    { "name": "Union Pacific", "type": "brown", "price": 4, "copies": 1, "desc": "Rút 4 lá từ chồng bài chính." },
+    { "name": "Calumet", "type": "black", "price": 3, "copies": 1, "desc": "Miễn hiệu ứng lá chất Rô do người khác đánh, ngoại trừ Duel." },
+    { "name": "Gun Belt", "type": "black", "price": 2, "copies": 1, "desc": "Có thể giữ ít nhất 8 lá trên tay cuối lượt." },
+    { "name": "Horseshoe", "type": "black", "price": 2, "copies": 1, "desc": "Khi rút kiểm tra, lật thêm một lá và lấy kết quả có lợi." },
+    { "name": "Pickaxe", "type": "black", "price": 4, "copies": 1, "desc": "Rút thêm 1 lá trong giai đoạn rút bài đầu lượt." },
+    { "name": "Wanted", "type": "black", "price": 2, "copies": 3, "desc": "Đặt dấu Truy nã riêng lên một người chơi. Ai hạ người mang dấu nhận thêm 2 lá bài và 1 vàng." },
+    { "name": "Gold Pan", "type": "black", "price": 3, "copies": 1, "desc": "Trả 1 vàng để rút 1 lá, tối đa hai lần mỗi lượt." },
+    { "name": "Boots", "type": "black", "price": 3, "copies": 1, "desc": "Rút 1 lá cho mỗi máu mất, trừ điểm máu cuối cùng." },
+    { "name": "Lucky Charm", "type": "black", "price": 3, "copies": 1, "desc": "Nhận 1 vàng cho mỗi máu mất, trừ điểm máu cuối cùng." },
+    { "name": "Rucksack", "type": "black", "price": 3, "copies": 1, "desc": "Trả 2 vàng để hồi 1 máu. Có thể dùng để sống sót khi sắp bị hạ." }
+  ],
+  "characters": {
+    "Don Bell": { "hp": 4, "desc": "Cuối lượt, so bài. Nếu lật được lá Cơ (♥), chơi thêm một lượt. Bỏ qua bước so bài ở cuối lượt thêm." },
+    "Dutch Will": { "hp": 4, "desc": "Đầu lượt, xem 2 lá, giữ 1 lá và bỏ lá còn lại để nhận 1 vàng." },
+    "Jacky Murieta": { "hp": 4, "desc": "Trong lượt, có thể trả 2 vàng để bắn thêm một phát trong tầm súng." },
+    "Josh McCloud": { "hp": 4, "desc": "Trả 2 vàng để mua lá trên cùng của bộ Gold Rush. Bỏ lá viền đen cùng tên với trang bị bạn đang có." },
+    "Madam Yto": { "hp": 4, "desc": "Rút 1 lá mỗi khi có người dùng một lá Beer, kể cả khi chính bạn dùng." },
+    "Pretty Luzena": { "hp": 4, "desc": "Một lần mỗi lượt, giảm 1 vàng khi mua một lá trên quầy Gold Rush." },
+    "Raddie Snake": { "hp": 4, "desc": "Trả 1 vàng để rút 1 lá, tối đa hai lần mỗi lượt." },
+    "Simeon Picos": { "hp": 4, "desc": "Nhận 1 vàng cho mỗi điểm máu bạn mất." }
+  }
+}

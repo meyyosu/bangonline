@@ -75,6 +75,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Không đọc được dữ liệu Valley of Shadow.' }
   $valleyData = $valleyData | ConvertFrom-Json
   if ($valleyData.count) { Say "Dữ liệu Valley of Shadow: $($valleyData.count) lá" Green }
+  $goldRushData = & $node -e "const g=require('./game'); console.log(JSON.stringify({count:g.goldRushCardCount,revision:g.goldRushRevision}));"
+  if ($LASTEXITCODE -ne 0) { throw 'Không đọc được dữ liệu Gold Rush.' }
+  $goldRushData = $goldRushData | ConvertFrom-Json
+  if ($goldRushData.count) { Say "Dữ liệu Gold Rush: $($goldRushData.count) lá" Green }
   $revision = & $node -e "const fs=require('fs'),crypto=require('crypto'); console.log(crypto.createHash('sha256').update(Buffer.concat(['server.js','game.js','power.js','room-timer.js','room-pause.js','room-bots.js'].map(f=>fs.readFileSync(f)))).digest('hex'));"
   if ($LASTEXITCODE -ne 0) { throw 'Không đọc được mã nguồn game trong thư mục hiện tại.' }
 
@@ -90,11 +94,12 @@ try {
     Say "Server đã nạp mã mới nhất: $([bool]($health -and $health.revision -eq $revision))"
     Say "Server đã nạp dữ liệu Dodge City mới nhất: $([bool]($health -and $health.greenCardsRevision -eq $dodgeCityData.revision -and $health.dodgeCityCardCount -eq $dodgeCityData.count))"
     Say "Server đã nạp dữ liệu Valley of Shadow mới nhất: $([bool]($health -and $health.valleyOfShadowRevision -eq $valleyData.revision -and $health.valleyOfShadowCardCount -eq $valleyData.count))"
+    Say "Server đã nạp dữ liệu Gold Rush mới nhất: $([bool]($health -and $health.goldRushRevision -eq $goldRushData.revision -and $health.goldRushCardCount -eq $goldRushData.count))"
     exit 0
   }
   if ($listenerId -or $health -or $meta) {
     if (-not $isBang) { throw "Cổng $Port đang được chương trình khác sử dụng. Game chưa được khởi động." }
-    $stale = -not $health -or $health.revision -ne $revision -or $health.greenCardsRevision -ne $dodgeCityData.revision -or $health.dodgeCityCardCount -ne $dodgeCityData.count -or $health.valleyOfShadowRevision -ne $valleyData.revision -or $health.valleyOfShadowCardCount -ne $valleyData.count
+    $stale = -not $health -or $health.revision -ne $revision -or $health.greenCardsRevision -ne $dodgeCityData.revision -or $health.dodgeCityCardCount -ne $dodgeCityData.count -or $health.valleyOfShadowRevision -ne $valleyData.revision -or $health.valleyOfShadowCardCount -ne $valleyData.count -or $health.goldRushRevision -ne $goldRushData.revision -or $health.goldRushCardCount -ne $goldRushData.count
     if ($stale -and -not $Restart) {
       Say 'Server đang chạy mã hoặc dữ liệu bản mở rộng cũ. Mở lại trình duyệt sẽ chưa áp dụng bản mới.' Yellow
       Say 'Khởi động lại sẽ mất các phòng/ván đang mở; tài khoản vẫn được giữ.' Yellow
@@ -150,7 +155,7 @@ try {
     $process.Refresh()
     if ($process.HasExited) { throw "Server vừa khởi động đã dừng (mã lỗi $($process.ExitCode)). Xem thông báo Node.js phía trên." }
     $running = Read-JsonUrl "$localUrl/api/health"
-    if ($running.pid -eq $process.Id -and $running.revision -eq $revision -and $running.greenCardsRevision -eq $dodgeCityData.revision -and $running.dodgeCityCardCount -eq $dodgeCityData.count -and $running.valleyOfShadowRevision -eq $valleyData.revision -and $running.valleyOfShadowCardCount -eq $valleyData.count) { $ready = $true; break }
+    if ($running.pid -eq $process.Id -and $running.revision -eq $revision -and $running.greenCardsRevision -eq $dodgeCityData.revision -and $running.dodgeCityCardCount -eq $dodgeCityData.count -and $running.valleyOfShadowRevision -eq $valleyData.revision -and $running.valleyOfShadowCardCount -eq $valleyData.count -and $running.goldRushRevision -eq $goldRushData.revision -and $running.goldRushCardCount -eq $goldRushData.count) { $ready = $true; break }
     Start-Sleep -Milliseconds 250
   }
   if (-not $ready) { throw 'Server chưa sẵn sàng. Không mở lại nhầm server cũ.' }

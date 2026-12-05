@@ -18,6 +18,8 @@ test('Windows launcher starts current source, recognizes an existing server, and
   fs.copyFileSync(path.join(__dirname, '../dodge-city.json'), dodgeCityFile);
   const valleyFile = path.join(root, 'valley-of-shadow.json');
   fs.copyFileSync(path.join(__dirname, '../valley-of-shadow.json'), valleyFile);
+  const goldRushFile = path.join(root, 'gold-rush.json');
+  fs.copyFileSync(path.join(__dirname, '../gold-rush.json'), goldRushFile);
   fs.mkdirSync(path.join(root, 'tools'));
   fs.copyFileSync(path.join(__dirname, '../tools/start.ps1'), path.join(root, 'tools/start.ps1'));
   const probe = net.createServer();
@@ -53,6 +55,8 @@ test('Windows launcher starts current source, recognizes an existing server, and
     assert.equal(health.dodgeCityCardCount, 34);
     assert.equal(health.valleyOfShadowCardCount, 16);
     assert.equal(health.valleyOfShadowRevision, crypto.createHash('sha256').update(fs.readFileSync(valleyFile)).digest('hex'));
+    assert.equal(health.goldRushCardCount, 24);
+    assert.equal(health.goldRushRevision, crypto.createHash('sha256').update(fs.readFileSync(goldRushFile)).digest('hex'));
     assert.equal(health.greenCardsRevision, crypto.createHash('sha256').update(fs.readFileSync(dodgeCityFile)).digest('hex'));
     const meta = await (await fetch(`http://127.0.0.1:${port}/api/meta`)).json();
     assert.equal(meta.greenCardCount, 14);
@@ -60,7 +64,8 @@ test('Windows launcher starts current source, recognizes an existing server, and
     assert.equal(meta.cards.Bible.type, 'green');
     assert.equal(meta.valleyOfShadowCardCount, 16);
     assert.equal(meta.cards.Ghost.type, 'blue');
-    assert.equal(Object.keys(meta.chars).length, 40);
+    assert.equal(meta.goldRushCardCount, 24);
+    assert.equal(Object.keys(meta.chars).length, 48);
     assert.equal(meta.chars['Annie Versary'].hp, 4);
     const cookies = [];
     const request = async (user, url, body) => {
@@ -101,13 +106,16 @@ test('Windows launcher starts current source, recognizes an existing server, and
     assert.ok(custom.stdout.includes(customCardsFile));
     assert.match(custom.stdout, /Server đã nạp dữ liệu Dodge City mới nhất: True/u);
     assert.match(custom.stdout, /Server đã nạp dữ liệu Valley of Shadow mới nhất: True/u);
+    assert.match(custom.stdout, /Server đã nạp dữ liệu Gold Rush mới nhất: True/u);
     fs.appendFileSync(dodgeCityFile, '\n');
     fs.appendFileSync(valleyFile, '\n');
+    fs.appendFileSync(goldRushFile, '\n');
     const staleData = spawnSync('powershell.exe', [...args, '-CheckOnly'], { env, windowsHide: true, encoding: 'utf8', timeout: 8000 });
     assert.equal(staleData.status, 0, staleData.stdout + staleData.stderr);
     assert.match(staleData.stdout, /Server đã nạp mã mới nhất: True/u);
     assert.match(staleData.stdout, /Server đã nạp dữ liệu Dodge City mới nhất: False/u);
     assert.match(staleData.stdout, /Server đã nạp dữ liệu Valley of Shadow mới nhất: False/u);
+    assert.match(staleData.stdout, /Server đã nạp dữ liệu Gold Rush mới nhất: False/u);
     fs.appendFileSync(path.join(root, 'game.js'), '\n// New source has not been loaded by the running process.\n');
     const stale = spawnSync('powershell.exe', [...args, '-CheckOnly'], { env, windowsHide: true, encoding: 'utf8', timeout: 8000 });
     assert.equal(stale.status, 0, stale.stdout + stale.stderr);

@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { Game } = require('../game');
+const { Game, goldRushCardCount } = require('../game');
 const { tickBots } = require('../room-bots');
 const { pauseAction } = require('../room-pause');
 
@@ -10,7 +10,7 @@ for (const [dodgeCity, valleyOfShadow] of [[false, false], [true, false], [false
     let state = seed;
     const rng = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
     const bots = Array.from({ length: 4 + seed % (dodgeCity ? 5 : 4) }, (_, i) => `Bot ${i + 1}`);
-    const game = new Game(bots, { rng, characterChoices: 3, dodgeCity, valleyOfShadow });
+    const game = new Game(bots, { rng, characterChoices: 3, dodgeCity, valleyOfShadow, goldRush: seed % 2 === 0 });
     const room = { game, bots, players: bots, status: 'playing', turnSeconds: 0, characterSeconds: 0, chat: [] };
     let moves = 0;
     for (let now = 0; !game.winner; now += 2000) {
@@ -20,6 +20,14 @@ for (const [dodgeCity, valleyOfShadow] of [[false, false], [true, false], [false
         + game.players.reduce((n, p) => n + p.hand.length + p.eq.length, 0)
         + (game.pending?.cards?.length || 0) + game.queue.reduce((n, q) => n + (q.cards?.length || 0), 0);
       assert.equal(count, game.fullDeck.length);
+      if (game.goldRush) {
+        const { deck, shop, discard } = game.goldRush;
+        const equipped = game.players.flatMap((p) => [p.goldEquipment, p.wanted].filter(Boolean));
+        const cards = [...deck, ...shop, ...discard, ...equipped];
+        if (game.pending?.type === 'goldChoice') cards.push(game.pending.card);
+        assert.equal(cards.length, goldRushCardCount);
+        assert.equal(new Set(cards.map((card) => card.id)).size, cards.length);
+      }
       assert.ok(game.viewFor(null).players.every((p) => !('hand' in p)));
     }
   }
@@ -28,6 +36,7 @@ for (const [dodgeCity, valleyOfShadow] of [[false, false], [true, false], [false
 function targetingGame(roles, options) {
   const names = roles.map((_, i) => `Player ${i + 1}`);
   const game = new Game(names, { valleyOfShadow: true, rng: () => 0.4, ...options });
+  while (game.phase === 'character') game.timeout();
   for (const [i, player] of game.players.entries()) {
     player.role = roles[i];
     player.char = 'Willy the Kid';
@@ -56,6 +65,134 @@ function revive(game, player, target) {
   game.act(player.name, { type: 'play', cardId: card.id, target: target.name });
   return card;
 }
+
+test('bots upgrade their weapon and keep a shorter-range gun in hand', () => {
+  const { game, room } = targetingGame(['Sheriff', 'Outlaw', 'Renegade', 'Outlaw']);
+  const [bot] = game.players;
+  const current = deal(game, bot, 'Remington');
+  bot.eq.push(game.takeFromHand(bot, current.id));
+  const shorter = deal(game, bot, 'Schofield');
+  const longer = deal(game, bot, 'Winchester');
+  deal(game, bot, 'Bang');
+  assert.equal(tickBots(room, 0), true);
+  assert.equal(game.gun(bot), longer);
+  assert.ok(bot.hand.includes(shorter));
+  assert.equal(tickBots(room, 2000), true);
+  assert.equal(game.gun(bot), longer);
+  assert.ok(bot.hand.includes(shorter));
+  assert.equal(game.pending?.type, 'bang');
+});
+
+test('bots place Jail, Rattlesnake and Bounty before a shot', () => {
+  for (const name of ['Jail', 'Rattlesnake', 'Bounty']) {
+    const { game, room } = targetingGame(['Outlaw', 'Sheriff', 'Renegade', 'Outlaw']);
+    const [bot, sheriff, renegade] = game.players;
+    const bang = deal(game, bot, 'Bang');
+    const debuff = deal(game, bot, name);
+    assert.equal(tickBots(room, 0), true);
+    const target = name === 'Jail' ? renegade : sheriff;
+    assert.ok(target.eq.includes(debuff), name);
+    assert.ok(bot.hand.includes(bang));
+    assert.equal(game.pending, null);
+    assert.equal(tickBots(room, 2000), true);
+    assert.equal(game.pending?.type, 'bang');
+  }
+});
+
+test('bots place Wanted before buying a shot in the Gold Rush Shop', () => {
+  const { game, room } = targetingGame(['Outlaw', 'Sheriff', 'Renegade', 'Outlaw'], { goldRush: true });
+  const [bot, sheriff] = game.players;
+  const { deck, shop } = game.goldRush;
+  for (const [index, name] of ['Bottle', 'Wanted'].entries()) {
+    const pile = [shop, deck].find((cards) => cards.some((card) => card.name === name));
+    const i = pile.findIndex((card) => card.name === name);
+    [shop[index], pile[i]] = [pile[i], shop[index]];
+  }
+  bot.gold = 2;
+  assert.equal(tickBots(room, 0), true);
+  assert.equal(sheriff.wanted?.name, 'Wanted');
+  assert.equal(bot.gold, 0);
+  assert.equal(game.pending, null);
+});
+
+test('an Outlaw uses Bang on Sheriff before any attack that would also hit a fellow Outlaw', () => {
+  const { game, room } = targetingGame(['Outlaw', 'Sheriff', 'Outlaw', 'Renegade']);
+  const [bot, sheriff, ally, renegade] = game.players;
+  revive(game, bot, renegade);
+  ally.hp = 1;
+  const gatling = deal(game, bot, 'Gatling');
+  const fanning = deal(game, bot, 'Fanning');
+  deal(game, bot, 'Bang');
+  assert.equal(tickBots(room, 0), true);
+  assert.equal(game.pending?.type, 'bang');
+  assert.equal(game.players[game.pending.player], sheriff);
+  assert.ok(bot.hand.includes(gatling) && bot.hand.includes(fanning));
+});
+
+test('an Outlaw holds attacks if Sheriff is out of range and the ally can act first', () => {
+  const { game, room } = targetingGame(['Outlaw', 'Outlaw', 'Sheriff', 'Renegade']);
+  const [bot, ally, sheriff, renegade] = game.players;
+  game.kill(game.idx(renegade.name), null);
+  ally.hp = 1;
+  const mustang = deal(game, sheriff, 'Mustang');
+  sheriff.eq.push(game.takeFromHand(sheriff, mustang.id));
+  const bang = deal(game, bot, 'Bang');
+  const gatling = deal(game, bot, 'Gatling');
+  // Gatling can hit Sheriff, but would also hit the ally.
+  assert.equal(tickBots(room, 0), true);
+  assert.deepEqual(bot.hand, [bang, gatling]);
+  assert.equal(game.combatEffects.length, 0);
+  assert.equal(game.players[game.turn], ally);
+});
+
+test('an Outlaw can deny the reward if Sheriff can shoot the one-life ally before that ally acts', () => {
+  const { game, room } = targetingGame(['Outlaw', 'Sheriff', 'Outlaw', 'Renegade']);
+  const [bot, sheriff, ally, renegade] = game.players;
+  game.kill(game.idx(renegade.name), null);
+  ally.hp = 1;
+  const mustang = deal(game, sheriff, 'Mustang');
+  sheriff.eq.push(game.takeFromHand(sheriff, mustang.id));
+  deal(game, bot, 'Bang');
+  assert.equal(tickBots(room, 0), true);
+  assert.equal(game.pending?.type, 'bang');
+  assert.equal(game.players[game.pending.player], ally);
+  game.act(ally.name, { type: 'take' });
+  assert.equal(ally.alive, false);
+  assert.equal(bot.hand.length, 3);
+  assert.equal(sheriff.hand.length, 0);
+});
+
+test('an Outlaw defending against an ally uses Missed instead of firing Backfire', () => {
+  const { game, room } = targetingGame(['Outlaw', 'Outlaw', 'Sheriff', 'Renegade']);
+  const [shooter, bot, , renegade] = game.players;
+  room.bots = [bot.name];
+  game.kill(game.idx(renegade.name), null);
+  const backfire = deal(game, bot, 'Backfire');
+  const missed = deal(game, bot, 'Missed');
+  const bang = deal(game, shooter, 'Bang');
+  game.act(shooter.name, { type: 'play', cardId: bang.id, target: bot.name });
+  assert.equal(tickBots(room, 0), true);
+  assert.ok(game.discard.includes(missed));
+  assert.ok(bot.hand.includes(backfire));
+  assert.equal(game.pending, null);
+});
+
+test('an Outlaw using Josh skips a blind purchase that could force a shot at a healthy ally', () => {
+  const { game, room } = targetingGame(['Outlaw', 'Sheriff', 'Outlaw', 'Renegade'], { goldRush: true });
+  const [bot, sheriff, ally, renegade] = game.players;
+  bot.char = 'Josh McCloud';
+  bot.gold = 2;
+  game.kill(game.idx(renegade.name), null);
+  const mustang = deal(game, sheriff, 'Mustang');
+  sheriff.eq.push(game.takeFromHand(sheriff, mustang.id));
+  const { deck, shop } = game.goldRush;
+  deck.push(...shop.splice(0));
+  deck.push(...deck.splice(deck.findIndex((card) => card.name === 'Bottle'), 1));
+  assert.ok(ally.hp > 1);
+  assert.equal(tickBots(room, 0), true);
+  assert.equal(bot.gold, 2);
+  assert.equal(game.players[game.turn], sheriff);
+});
 
 test('a bot shoots a living target even when it could reach a Ghost first', () => {
   const { game, room } = targetingGame(['Sheriff', 'Outlaw', 'Renegade', 'Outlaw']);
@@ -124,6 +261,20 @@ test('a Renegade can shoot Sheriff to win with an Outlaw Ghost at the table', ()
   game.act(sheriff.name, { type: 'take' });
   assert.equal(game.winner, 'Renegade');
   assert.ok(third.eq.includes(ghost));
+});
+
+test('a Gold Rush bot trades Beer for gold with two living players and a Ghost', () => {
+  const { game, room } = targetingGame(['Sheriff', 'Outlaw', 'Renegade', 'Outlaw'], { goldRush: true });
+  const [bot, , third, ghost] = game.players;
+  game.kill(game.idx(third.name), null);
+  revive(game, bot, ghost);
+  bot.hp = 1;
+  bot.gold = 0;
+  const beer = deal(game, bot, 'Beer');
+  assert.equal(tickBots(room, 0), true);
+  assert.equal(bot.hp, 1);
+  assert.equal(bot.gold, 1);
+  assert.ok(game.discard.includes(beer));
 });
 
 test('bots hold a lone Missed! against Slab unless a Barrel check supplies the other dodge', () => {
