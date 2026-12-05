@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: bang-online
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev && npm run build
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    # Deploy manually between games: a deploy discards active rooms.
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: BANG_RULES_PREVIEW
+        value: '0'

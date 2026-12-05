@@ -2,7 +2,7 @@
 
 Phiên bản web của board game **Bang!** (bản gốc) để chơi cùng bạn bè: đăng nhập, tạo phòng, vào phòng bằng mã/link, chơi theo thời gian thực, có chat.
 
-**Không cần cài thư viện nào.** Chỉ cần Node.js 18 trở lên.
+Chế độ lưu tài khoản bằng file chỉ cần Node.js 18 trở lên. Khi dùng Neon, chạy `npm install` trước; dùng Node.js 22 trở lên để tự đọc `.env` hoặc `.env.local` do Neon CLI tạo.
 
 Giao diện có chân dung nhân vật, bài cùng tên đứng cạnh nhau, vòng đếm ngược quanh avatar, popup General Store/Indians/Gatling, âm thanh với nút chỉnh âm lượng và bố cục riêng cho điện thoại. Màn kết thúc gồm **Kết quả → Danh hiệu → Diễn biến → Đóng góp → Thống kê**. Khi mã trên ổ đĩa mới hơn server đang chạy, phòng hiển thị cảnh báo cần khởi động lại.
 
@@ -91,8 +91,29 @@ Bài test tự mở Chromium với 6 phiên đăng nhập độc lập và serve
 
 ## Chơi với bạn bè
 
+### Deploy cả game lên Render Free
+
+Repo có sẵn [`render.yaml`](render.yaml) để chạy cả giao diện và server trên một địa chỉ HTTPS. Máy nhà không cần bật khi chơi.
+
+1. Đẩy mã mới nhất lên GitHub.
+2. Đăng nhập [Render](https://dashboard.render.com/), chọn **New → Blueprint**, kết nối repo `meyyosu/bangonline` và chọn nhánh chứa `render.yaml`.
+3. Kiểm tra dịch vụ `bang-online` dùng gói **Free**, vùng **Singapore**, rồi triển khai.
+4. Khi dịch vụ báo **Live**, mở địa chỉ `https://<tên-dịch-vụ>.onrender.com` trên trang dịch vụ và gửi cho bạn bè. Tên miền thực tế do Render cấp, có thể khác tên dịch vụ nếu đã có người dùng.
+
+Nếu tạo bằng **New → Web Service**, dùng cùng repo, runtime **Node**, build command `npm ci --omit=dev && npm run build`, start command `node server.js`, health check `/api/health`, gói **Free** và biến `NODE_VERSION=22`, `BANG_RULES_PREVIEW=0`. Server tự đọc `PORT` do Render cấp; không đặt cổng thủ công.
+
+**Khi chưa cấu hình Neon:** Render Free dùng ổ đĩa tạm. Tài khoản và phiên đăng nhập mới tạo trong `data/users.json` và `data/sessions.json` mất khi dịch vụ ngủ, restart hoặc deploy lại; dữ liệu tài khoản trên máy nhà không tự chuyển lên. Phòng/ván đang chơi cũng mất khi server restart vì lưu trong RAM.
+
+**Giữ tài khoản miễn phí bằng Neon:** game hỗ trợ biến môi trường `DATABASE_URL` để lưu tài khoản và phiên đăng nhập trong Neon PostgreSQL thay cho file, qua driver `pg`. Game tự tạo bảng; Render cài thư viện bằng `npm ci --omit=dev && npm run build`. Xem [hướng dẫn thiết lập Neon + Render](docs/neon-setup.md). Khi `/api/health` trả `authStorage: "neon"`, tài khoản và phiên đăng nhập tồn tại qua restart/deploy; phòng chơi vẫn mất. Tài khoản trong file cũ không tự chuyển sang Neon.
+
+Gói Free ngủ sau 15 phút không có lưu lượng vào; lần mở tiếp theo có thể chờ khoảng một phút. Render cũng có thể khởi động lại dịch vụ miễn phí. Xem [giới hạn Render Free](https://render.com/docs/free).
+
+Blueprint tắt tự động deploy để tránh ngắt ván khi đẩy mã mới. Sau khi cập nhật mã và khi không còn ván đang chơi, vào dịch vụ chọn **Manual Deploy → Deploy latest commit**. Nếu tạo Web Service thủ công, đặt **Auto-Deploy = Off** tương tự. Không đưa `data/users.json` hay `data/sessions.json` lên GitHub.
+
+### Các cách kết nối khác
+
 - **Cùng mạng Wi-Fi/LAN:** bạn bè mở `http://<IP-máy-bạn>:3000` (xem IP bằng `ipconfig` trên Windows hoặc `ifconfig`/`ip a` trên macOS/Linux).
-- **Qua Internet, nhanh nhất:** chạy server rồi mở một đường hầm, ví dụ `cloudflared tunnel --url http://localhost:3000` hoặc `ngrok http 3000`, sau đó gửi link cho bạn bè.
+- **Qua Internet từ máy nhà:** chạy server rồi mở đường hầm, ví dụ `ngrok http 3000` sau khi thiết lập tài khoản ngrok, sau đó gửi link cho bạn bè. Không dùng Cloudflare Quick Tunnel (`trycloudflare.com`) vì [không hỗ trợ SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) mà game cần để cập nhật thời gian thực.
 - **Lâu dài:** deploy lên một dịch vụ chạy Node như Render, Railway, Fly.io hoặc một VPS. Lệnh khởi động là `node server.js`; dịch vụ tự đặt biến `PORT`.
 
 Cách chơi: mỗi người tự đăng ký tài khoản → chủ phòng bấm **Tạo phòng** → bấm **Copy link mời** gửi cho bạn bè (hoặc gửi mã 4 ký tự) → đủ 4–7 người (tối đa 8 khi bật Dodge City) thì chủ phòng bấm **Bắt đầu ván**.
@@ -102,7 +123,7 @@ Cách chơi: mỗi người tự đăng ký tài khoản → chủ phòng bấm 
 - Biểu tượng loa ở góc trên bên phải mở thanh âm lượng. Mức 0 tắt tiếng. Trình duyệt nhớ mức đã chọn và bắt đầu phát sau khi bạn tương tác với trang. Server lấy âm thanh MP3 và WAV từ `data/sounds`. Các hiệu ứng có nhiều bản thu chọn ngẫu nhiên mỗi lần phát.
 
 - Rút bài đầu lượt bằng cách bấm chồng bài. Sau 5 giây không rút, server tự rút từ bộ bài kể cả khi tắt timer lượt hoặc mất kết nối; riêng Jesse Jones/Pedro Ramirez có 20 giây. Jesse bấm trực tiếp người chơi có bài đang sáng; Pedro bấm trực tiếp bài bỏ để dùng kỹ năng, không cần menu. Kit Carlson xem 3 lá giữa bàn và có 20 giây chọn 2 lá về tay, lá còn lại bay về bộ bài; người khác chỉ thấy 3 lá úp. Black Jack lật công khai lá thứ hai giữa bàn trong 3 giây rồi thu về tay; nếu là Cơ/Rô sẽ rút thêm 1 lá với animation. Timer lượt bắt đầu sau khi hoàn tất bước rút/chọn/lật bài. Animation thể hiện đúng nguồn và đích; bài bí mật chỉ hiện mặt cho người nhận.
-- Đăng ký/đăng nhập (mật khẩu được băm bằng scrypt, lưu trong `data/users.json`)
+- Đăng ký/đăng nhập (mật khẩu được băm bằng scrypt, lưu trong Neon khi có `DATABASE_URL`, hoặc `data/users.json` khi chạy bằng file)
 - Sảnh xem các phòng đang mở; vào phòng bằng mã hoặc link; chủ phòng có thể mời người khác ra
 - Cài đặt tại lúc tạo phòng hoặc trong phòng chờ: chủ phòng đặt, đổi, xóa mật khẩu; người vào bằng mã/link cũng phải nhập mật khẩu (thành viên quay lại không cần nhập lại).
 - Timer mỗi lượt: mặc định 60 giây, có thể tắt (0) hoặc đặt 10–600 giây. Hết giờ tự bỏ các lá đầu tay cho đủ giới hạn máu rồi kết thúc lượt. Khi chờ phản hồi, timer lượt tạm dừng; mỗi bước phản hồi có cùng thời lượng riêng. Hết giờ phản hồi sẽ tự chịu đòn, rút từ bộ bài hoặc chọn các lá đầu tiên. Timer tiếp tục chạy khi mất kết nối.
@@ -130,6 +151,7 @@ Cách chơi: mỗi người tự đăng ký tài khoản → chủ phòng bấm 
 
 ```
 server.js        HTTP server: đăng nhập, phòng, realtime, chat
+auth-store.js    Lưu tài khoản/phiên bằng Neon hoặc file trên máy
 game.js          Toàn bộ luật chơi (độc lập, dễ đọc và sửa)
 public/          Giao diện: index.html, style.css, app.js
 test/sim.js      Mô phỏng hàng trăm ván ngẫu nhiên để kiểm tra luật (npm test)

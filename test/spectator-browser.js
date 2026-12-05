@@ -18,7 +18,7 @@ test('browser: lobby spectator and mid-game spectator follow the same live match
   let child, browser;
   const errors = [];
   try {
-    for (const file of ['server.js', 'game.js', 'power.js', 'dodge-city.json', 'room-timer.js', 'room-pause.js', 'room-bots.js']) fs.copyFileSync(path.join(root, file), path.join(dir, file));
+    for (const file of ['server.js', 'game.js', 'power.js', 'dodge-city.json', 'room-timer.js', 'room-pause.js', 'room-bots.js', 'auth-store.js']) fs.copyFileSync(path.join(root, file), path.join(dir, file));
     fs.cpSync(path.join(root, 'public'), path.join(dir, 'public'), { recursive: true });
     fs.cpSync(path.join(root, 'data', 'sounds'), path.join(dir, 'data', 'sounds'), { recursive: true });
     const probe = net.createServer();
